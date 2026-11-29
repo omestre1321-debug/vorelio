@@ -1,0 +1,236 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    function serverPath(serverId) { return /databases/$(database)/documents/servers/$(serverId); }
+    function memberPath(serverId, userId) { return /databases/$(database)/documents/servers/$(serverId)/members/$(userId); }
+    function channelPath(serverId, channelId) { return /databases/$(database)/documents/servers/$(serverId)/channels/$(channelId); }
+    function invitePath(serverId, code) { return /databases/$(database)/documents/servers/$(serverId)/invites/$(code); }
+    function isMember(serverId) { return signedIn() && exists(memberPath(serverId, uid())); }
+    function role(serverId) { return get(memberPath(serverId, uid())).data.role; }
+    function canManage(serverId) { return isMember(serverId) && role(serverId) in ['owner', 'admin']; }
+    function canModerate(serverId) { return isMember(serverId) && role(serverId) in ['owner', 'admin', 'moderator']; }
+    function bootstrapOwner(serverId) {
+      return signedIn()
+        && getAfter(serverPath(serverId)).data.ownerId == uid()
+        && getAfter(memberPath(serverId, uid())).data.role == 'owner';
+    }
+    function canManageChannels(serverId) { return canModerate(serverId) || bootstrapOwner(serverId); }
+    function channelAllows(serverId, channelId, action) {
+      let permissions = get(channelPath(serverId, channelId)).data.get('permissions', {});
+      let ownRole = role(serverId);
+      let defaultValue = action == 'canView' || action == 'canSend';
+      return permissions.get(ownRole, {}).get(action, defaultValue) == true;
+    }
+    function canViewChannel(serverId, channelId) {
+      return isMember(serverId) && channelAllows(serverId, channelId, 'canView');
+    }
+    function canSendChannel(serverId, channelId) {
+      return isMember(serverId)
+        && channelAllows(serverId, channelId, 'canView')
+        && channelAllows(serverId, channelId, 'canSend');
+    }
+    function validInviteJoin(serverId, userId) {
+      let inviteCode = request.resource.data.get('inviteCode', '');
+      let path = invitePath(serverId, inviteCode);
+      return signedIn() && userId == uid() && request.resource.data.role == 'member'
+        && inviteCode is string && inviteCode.size() >= 24
+        && exists(path)
+        && get(path).data.serverId == serverId
+        && get(path).data.expiresAt > request.time
+        && get(path).data.useCount < get(path).data.maxUses
+        && getAfter(path).data.useCount == get(path).data.useCount + 1
+        && getAfter(path).data.useCount <= get(path).data.maxUses;
+    }
+
+    match /users/{userId} {
+      allow get, list: if signedIn();
+      allow create: if signedIn() && uid() == userId
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarPath', 'status', 'customStatus', 'createdAt', 'updatedAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 32
+        && request.resource.data.status in ['online', 'idle', 'dnd', 'invisible']
+        && (request.resource.data.avatarPath == null || (request.resource.data.avatarPath is string && request.resource.data.avatarPath.matches('^users/' + userId + '/avatar/[^/]+$')))
+        && request.resource.data.get('customStatus', '') is string
+        && request.resource.data.get('customStatus', '').size() <= 64;
+      allow update: if signedIn() && uid() == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarPath', 'status', 'customStatus', 'updatedAt'])
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 2
+        && request.resource.data.displayName.size() <= 32
+        && request.resource.data.status in ['online', 'idle', 'dnd', 'invisible']
+        && (request.resource.data.avatarPath == null || (request.resource.data.avatarPath is string && request.resource.data.avatarPath.matches('^users/' + userId + '/avatar/[^/]+$')))
+        && request.resource.data.get('customStatus', '') is string
+        && request.resource.data.get('customStatus', '').size() <= 64;
+      allow delete: if signedIn() && uid() == userId;
+      match /serverLinks/{serverId} {
+        allow get, list: if signedIn() && uid() == userId;
+        allow create: if signedIn() && uid() == userId
+          && request.resource.data.keys().hasOnly(['serverId', 'role', 'joinedAt'])
+          && request.resource.data.serverId == serverId
+          && request.resource.data.role in ['owner', 'admin', 'moderator', 'member']
+          && request.resource.data.joinedAt == request.time
+          && getAfter(memberPath(serverId, userId)).data.uid == userId
+          && getAfter(memberPath(serverId, userId)).data.role == request.resource.data.role;
+        allow update: if canManage(serverId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && request.resource.data.role in ['admin', 'moderator', 'member']
+          && (role(serverId) == 'owner' || request.resource.data.role != 'admin')
+          && getAfter(memberPath(serverId, userId)).data.role == request.resource.data.role;
+        allow delete: if signedIn() && (uid() == userId || canManage(serverId));
+      }
+    }
+
+    match /servers/{serverId} {
+      allow get: if isMember(serverId);
+      allow list: if signedIn() && resource.data.ownerId == uid();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['name', 'description', 'iconPath', 'ownerId', 'createdAt', 'updatedAt'])
+        && request.resource.data.ownerId == uid()
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 64
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 220
+        && request.resource.data.iconPath == null
+        && getAfter(memberPath(serverId, uid())).data.role == 'owner';
+      allow update: if canManage(serverId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'iconPath', 'updatedAt'])
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 64
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 220
+        && (request.resource.data.iconPath == null || (request.resource.data.iconPath is string && request.resource.data.iconPath.matches('^servers/' + serverId + '/icon/[^/]+/[^/]+$')));
+      allow delete: if signedIn() && resource.data.ownerId == uid();
+
+      match /members/{userId} {
+        allow get, list: if isMember(serverId);
+        allow create: if signedIn() && userId == uid() && (
+          (getAfter(serverPath(serverId)).data.ownerId == uid() && request.resource.data.role == 'owner')
+          || validInviteJoin(serverId, userId)
+        ) && request.resource.data.uid == uid()
+          && request.resource.data.keys().hasOnly(['uid', 'role', 'joinedAt', 'inviteCode'])
+          && request.resource.data.joinedAt == request.time;
+        allow update: if canManage(serverId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role'])
+          && request.resource.data.role in ['admin', 'moderator', 'member']
+          && (role(serverId) == 'owner' || request.resource.data.role != 'admin')
+          && getAfter(/databases/$(database)/documents/users/$(userId)/serverLinks/$(serverId)).data.role == request.resource.data.role;
+        allow delete: if signedIn() && (
+          (uid() == userId && resource.data.role != 'owner')
+          || (uid() == userId && resource.data.role == 'owner' && !existsAfter(serverPath(serverId)))
+          || (canManage(serverId) && userId != get(serverPath(serverId)).data.ownerId)
+        );
+      }
+
+      match /categories/{categoryId} {
+        allow read: if isMember(serverId);
+        allow create: if canManageChannels(serverId)
+          && request.resource.data.keys().hasOnly(['name', 'position', 'createdAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() >= 1
+          && request.resource.data.name.size() <= 48
+          && request.resource.data.position is int;
+        allow update: if canManageChannels(serverId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'position'])
+          && request.resource.data.name is string
+          && request.resource.data.name.size() <= 48
+          && request.resource.data.position is int;
+        allow delete: if canManageChannels(serverId);
+      }
+
+      match /channels/{channelId} {
+        allow read: if isMember(serverId) && channelAllows(serverId, channelId, 'canView');
+        allow create: if canManageChannels(serverId)
+          && request.resource.data.keys().hasOnly(['name', 'type', 'categoryId', 'position', 'permissions', 'createdAt'])
+          && request.resource.data.name is string
+          && request.resource.data.name.matches('^[a-z0-9][a-z0-9-]{0,47}$')
+          && request.resource.data.type in ['text', 'voice', 'stage']
+          && request.resource.data.position is int
+          && (request.resource.data.categoryId == null || existsAfter(/databases/$(database)/documents/servers/$(serverId)/categories/$(request.resource.data.categoryId)));
+        allow update: if canManageChannels(serverId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'categoryId', 'position', 'permissions'])
+          && request.resource.data.name is string
+          && request.resource.data.name.matches('^[a-z0-9][a-z0-9-]{0,47}$')
+          && request.resource.data.position is int
+          && (request.resource.data.categoryId == null || exists(/databases/$(database)/documents/servers/$(serverId)/categories/$(request.resource.data.categoryId)));
+        allow delete: if canManageChannels(serverId);
+
+        match /messages/{messageId} {
+          allow read: if canViewChannel(serverId, channelId);
+          allow create: if canSendChannel(serverId, channelId)
+            && request.resource.data.keys().hasOnly(['authorId', 'content', 'createdAt', 'updatedAt', 'replyToId', 'mentionIds', 'attachments'])
+            && request.resource.data.authorId == uid()
+            && request.resource.data.content is string
+            && request.resource.data.content.size() >= 1
+            && request.resource.data.content.size() <= 4000
+            && request.resource.data.createdAt == request.time
+            && (!('replyToId' in request.resource.data)
+              || exists(/databases/$(database)/documents/servers/$(serverId)/channels/$(channelId)/messages/$(request.resource.data.replyToId)))
+            && request.resource.data.get('mentionIds', []).size() <= 20
+            && request.resource.data.get('attachments', []).size() <= 4;
+          allow update: if canSendChannel(serverId, channelId)
+            && resource.data.authorId == uid()
+            && request.time < resource.data.createdAt + duration.value(15, 'm')
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['content', 'updatedAt'])
+            && request.resource.data.content is string
+            && request.resource.data.content.size() >= 1
+            && request.resource.data.content.size() <= 4000;
+          allow delete: if canModerate(serverId) || (canSendChannel(serverId, channelId) && resource.data.authorId == uid());
+
+          match /reactions/{reactionId} {
+            allow read: if canViewChannel(serverId, channelId);
+            allow create: if canSendChannel(serverId, channelId)
+              && exists(/databases/$(database)/documents/servers/$(serverId)/channels/$(channelId)/messages/$(messageId))
+              && request.resource.data.keys().hasOnly(['uid', 'emoji', 'createdAt'])
+              && request.resource.data.uid == uid()
+              && request.resource.data.emoji is string
+              && request.resource.data.emoji.size() <= 8
+              && request.resource.data.createdAt == request.time;
+            allow delete: if canModerate(serverId) || (signedIn() && resource.data.uid == uid());
+            allow update: if false;
+          }
+        }
+
+        match /typing/{userId} {
+          allow read: if canViewChannel(serverId, channelId);
+          allow create, update: if canSendChannel(serverId, channelId) && userId == uid()
+            && request.resource.data.keys().hasOnly(['displayName', 'expiresAt'])
+            && request.resource.data.displayName is string
+            && request.resource.data.expiresAt > request.time
+            && request.resource.data.expiresAt < request.time + duration.value(20, 's');
+          allow delete: if signedIn() && userId == uid();
+        }
+      }
+
+      match /invites/{code} {
+        allow get: if signedIn();
+        allow list: if canManage(serverId);
+        allow create: if canModerate(serverId)
+          && request.resource.data.keys().hasOnly(['serverId', 'serverName', 'serverDescription', 'createdBy', 'createdAt', 'expiresAt', 'maxUses', 'useCount'])
+          && request.resource.data.serverId == serverId
+          && request.resource.data.serverName is string
+          && request.resource.data.serverName.size() >= 2
+          && request.resource.data.serverName.size() <= 64
+          && request.resource.data.serverDescription is string
+          && request.resource.data.createdBy == uid()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.expiresAt > request.time
+          && request.resource.data.maxUses is int
+          && request.resource.data.maxUses >= 1
+          && request.resource.data.useCount == 0;
+        allow update: if signedIn()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['useCount'])
+          && resource.data.expiresAt > request.time
+          && resource.data.useCount < resource.data.maxUses
+          && request.resource.data.useCount == resource.data.useCount + 1
+          && getAfter(memberPath(serverId, uid())).data.inviteCode == code;
+        allow delete: if canManage(serverId);
+      }
+    }
+  }
+}

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+.firebase/
+.firebase-debug.log
+firestore-debug.log
+database-debug.log
+storage-debug.log
+.env
+.env.*
+!.env.example
+.DS_Store
+*.log
+.firebaserc

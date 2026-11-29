@@ -1,0 +1,54 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() { return request.auth != null; }
+    function isMember(serverId) {
+      return signedIn() && firestore.exists(/databases/(default)/documents/servers/$(serverId)/members/$(request.auth.uid));
+    }
+    function canManageServer(serverId) {
+      let member = firestore.get(/databases/(default)/documents/servers/$(serverId)/members/$(request.auth.uid)).data;
+      return isMember(serverId) && member.role in ['owner', 'admin'];
+    }
+    function canViewChannel(serverId, channelId) {
+      let member = firestore.get(/databases/(default)/documents/servers/$(serverId)/members/$(request.auth.uid)).data;
+      let channel = firestore.get(/databases/(default)/documents/servers/$(serverId)/channels/$(channelId)).data;
+      let permissions = channel.get('permissions', {});
+      let rolePermissions = permissions.get(member.role, {});
+      return isMember(serverId) && rolePermissions.get('canView', true) == true;
+    }
+    function canUploadToChannel(serverId, channelId) {
+      let member = firestore.get(/databases/(default)/documents/servers/$(serverId)/members/$(request.auth.uid)).data;
+      let channel = firestore.get(/databases/(default)/documents/servers/$(serverId)/channels/$(channelId)).data;
+      let permissions = channel.get('permissions', {});
+      let rolePermissions = permissions.get(member.role, {});
+      return isMember(serverId) && rolePermissions.get('canView', true) == true
+        && rolePermissions.get('canSend', true) == true;
+    }
+
+    match /users/{userId}/avatar/{fileName} {
+      allow read: if signedIn();
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp|gif)');
+      allow delete: if signedIn() && request.auth.uid == userId;
+    }
+
+    match /servers/{serverId}/icon/{userId}/{fileName} {
+      allow read: if isMember(serverId);
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && canManageServer(serverId)
+        && request.resource.size < 3 * 1024 * 1024
+        && request.resource.contentType.matches('image/(png|jpeg|webp|gif)');
+      allow delete: if canManageServer(serverId);
+    }
+
+    match /servers/{serverId}/channels/{channelId}/{userId}/{fileName} {
+      allow read: if canViewChannel(serverId, channelId);
+      allow create, update: if signedIn() && request.auth.uid == userId
+        && canUploadToChannel(serverId, channelId)
+        && request.resource.size < 10 * 1024 * 1024
+        && request.resource.contentType.matches('(image/(png|jpeg|webp|gif)|application/pdf|text/plain)');
+      allow delete: if signedIn() && isMember(serverId) && (request.auth.uid == userId || canUploadToChannel(serverId, channelId));
+    }
+  }
+}
