@@ -12,3 +12,5 @@ storage-debug.log
 .DS_Store
 *.log
 .firebaserc
+
+*.pid
