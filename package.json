@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "firebase:emulators": "firebase emulators:start --only auth,firestore,database,storage,hosting",
+    "firebase:emulators": "firebase emulators:start --only auth,firestore,database,hosting",
     "firebase:deploy": "firebase deploy"
   },
   "dependencies": {

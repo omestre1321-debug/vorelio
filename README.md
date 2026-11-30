@@ -1,154 +1,89 @@
 # Vorelio
 
-**Uma plataforma web de comunicação para comunidades.** O Vorelio roda no navegador — React + Vite — com um workspace responsivo de quatro colunas, autenticação Firebase, servidores/canais e conversa de texto em tempo real.
+**Uma plataforma web de comunicação para comunidades.** Vorelio é um site React + Vite que roda no navegador — não um aplicativo mobile ou desktop. O site está publicado em [GitHub Pages](https://omestre1321-debug.github.io/vorelio/) e o código está em [omestre1321-debug/vorelio](https://github.com/omestre1321-debug/vorelio).
 
-## Etapa 1 — base web
+## Etapa base implementada
 
-Implementada no código nesta etapa:
+- Firebase Authentication por e-mail/senha e Google; perfil com nome, avatar compacto e presença.
+- Servidores, ícones, categorias/canais, convites e entrada por convite.
+- Chat Firestore em tempo real com paginação, resposta, edição/exclusão, reações, menções, indicador de digitação e anexos pequenos.
+- Quatro colunas no desktop e painéis adaptados para celular.
+- Rules de Firestore e Realtime Database, Hosting para SPA e workflow GitHub Pages.
 
-- Conta Firebase por e-mail/senha e Google; perfil com avatar no Storage, nome e presença via Realtime Database.
-- Criar, editar e excluir servidor; ícone; convite por link/código e entrada por convite.
-- Categorias e canais: criar, editar, excluir e reordenar. Canais de texto já conversam; voz e palco aparecem como etapas futuras, sem simular uma chamada ativa.
-- Chat Firestore em tempo real com paginação, resposta, edição e exclusão, reações, menções, indicação de digitação e envio de imagens/PDF/texto.
-- Lista lateral com cargos e presença. As regras de segurança restringem leitura e escrita por membership e papel.
-- Regras de Firestore, Storage e Realtime Database, índices Firestore, emuladores configurados e Firebase Hosting com fallback SPA.
+Canais de voz e palco aparecem como próximos passos e **não simulam** uma ligação ativa. Também faltam DMs/amigos, contadores de não lidas, gestão visual de cargos/permissões, banimentos, tema claro e preferências de dispositivos.
 
-Ainda pendentes: DMs e sistema de amigos, notificações/contadores de não lidas, gestão visual de cargos/permissões, banimentos e preferências de áudio/dispositivos. Esta entrega **não** inclui voz/WebRTC nem transmissão de tela; elas vêm na etapa seguinte.
+## Sem Firebase Storage
 
-## Stack
+O bucket de Storage exige faturamento no projeto, então Vorelio **não usa Firebase Storage**. Avatares, ícones e anexos pequenos são comprimidos no navegador e guardados como data URLs em documentos Firestore.
 
-- React 19 + TypeScript + Vite
-- Firebase Authentication (e-mail/senha e Google)
-- Cloud Firestore (`onSnapshot`) para perfil, servidores, canais, mensagens, cargos, convites e reações
-- Firebase Storage para avatares, ícones e anexos privados
-- Firebase Realtime Database para presença com `/.info/connected` e `onDisconnect`
-- Firebase Hosting para o site
+Limites intencionais: avatares até 90 KB, ícones até 120 KB, no máximo 2 anexos por mensagem; imagens compactadas até 120 KB e PDF/texto até 100 KB cada. Assim o documento fica abaixo do limite de 1 MiB do Firestore, mas anexos são lidos junto com as mensagens e consomem a cota de leitura/tráfego. Não é adequado para arquivos grandes. Para uso intenso, Storage ou um serviço equivalente será necessário.
 
-## Estrutura
+## Estrutura Firebase
 
 ```text
-src/
-  pages/            # tela de entrada/cadastro do site
-  components/       # workspace, canais, chat, mensagens e diálogos
-  hooks/            # auth, servidores, membros e presença
-  services/         # Firebase Auth, Firestore, Storage e mensagens
-  styles/           # layout browser-first, acessível e responsivo
-  types/            # modelos dos documentos Firebase
-public/             # marca Vorelio e favicon SVG próprios
-firestore.rules     # acesso por auth/membership/cargo/canal
-firestore.indexes.json
-storage.rules       # avatar, ícone e arquivos limitados por membro/canal
-database.rules.json  # presença própria em RTDB
-storage.cors.json   # origens necessárias para download autenticado por getBlob
-firebase.json       # Hosting, rules e emuladores
+users/{uid}                                      # perfil mínimo, sem e-mail
+users/{uid}/serverLinks/{serverId}                # índice de comunidades por usuário
+servers/{serverId}
+  members/{uid}                                   # cargo, entrada e convite usado
+  categories/{categoryId}
+  channels/{channelId}
+    messages/{messageId}                          # texto, mentions, data URLs compactas
+      reactions/{uid_emoji}
+    typing/{uid}                                   # presença transitória com expiração
+  invites/{code}                                  # expiração e limite de usos
+RTDB /status/{uid}                                # online/offline + lastChanged
 ```
 
-### Estrutura Firestore
+O Firestore usa índices simples nativos; `firestore.indexes.json` não precisa de índices compostos para as consultas atuais. As Rules restringem documentos a usuários autenticados, membros, cargos e permissões de canal.
 
-- `users/{uid}` — perfil público mínimo (nome, caminho do avatar, status; **sem e-mail**).
-- `users/{uid}/serverLinks/{serverId}` — índice privado por usuário para listar comunidades rapidamente.
-- `servers/{serverId}` — nome, descrição, ícone e `ownerId`.
-- `servers/{serverId}/members/{uid}` — cargo e data de entrada.
-- `servers/{serverId}/categories/{categoryId}` e `channels/{channelId}` — ordem, tipo e permissões por cargo.
-- `servers/{serverId}/invites/{code}` — convite aleatório, expiração e limite de usos. Entrar e consumir o convite ocorre em uma transação.
-- `servers/{serverId}/channels/{channelId}/messages/{messageId}` — texto, resposta, menções e caminhos de anexos; `reactions/{uid_emoji}` abaixo de cada mensagem.
-- `servers/{serverId}/channels/{channelId}/typing/{uid}` — sinal transitório com expiração.
+## Configurar e rodar localmente
 
-As consultas atuais usam apenas índices simples, ativados por padrão no Firestore; por isso `firestore.indexes.json` começa sem índices compostos. Se futuras telas adicionarem filtros combinados, o Firebase exibirá o link para gerar o índice correspondente.
-
-Storage:
-- `users/{uid}/avatar/{arquivo}`
-- `servers/{serverId}/icon/{uid}/{arquivo}`
-- `servers/{serverId}/channels/{channelId}/{uid}/{arquivo}`
-
-Presença:
-- Realtime Database `/status/{uid}` com `online|offline` e `lastChanged`; `onDisconnect` marca offline. Ausente/não perturbe/invisível são preferências de perfil no Firestore e a presença invisível aparece offline aos outros.
-
-## Preparar Firebase e executar
-
-1. Crie um projeto no [Firebase Console](https://console.firebase.google.com/).
-2. Registre um **app Web** e copie seus identificadores para as variáveis `VITE_FIREBASE_*` abaixo. Essas configurações de cliente (incluindo `apiKey`) não são credenciais de administrador; a proteção real está nas Rules. **Nunca** coloque service-account JSON ou chave privada no site.
-3. Em **Authentication → Sign-in method**, habilite Email/Password e Google. Configure a tela de consentimento Google e adicione `localhost` e seu domínio em domínios autorizados.
-4. Crie Firestore em modo produção e ative Storage e Realtime Database. As regras deste repositório devem ser implantadas antes de abrir o site para usuários.
-5. Copie `.env.example` para `.env` e preencha os valores do app Web, incluindo a URL exata do RTDB (copiada do Console).
+O `.env.example` contém apenas identificadores do app Web; a `apiKey` Firebase é pública e **não** substitui Security Rules. Nunca coloque service-account JSON, chave privada ou token no front-end.
 
 ```bash
 cd /home/joao/workspace/vorelio
 cp .env.example .env
-# Edite .env com o Firebase Web App
+# Preencha os valores do seu app Web no .env
 npm install --include=dev
 npm run dev
 ```
 
-Abra `http://localhost:5173`. Sem configuração Firebase, o site mostra a tela de acesso e orienta a conectar o projeto; os botões de autenticação ficam desabilitados, sem simular uma sessão.
+Abra `http://localhost:5173`. Se `.env` estiver incompleto, a tela orienta conectar o Firebase e mantém a autenticação desabilitada. Para Google, habilite Email/Password e Google em **Firebase Console → Authentication → Sign-in method** e adicione o domínio do site em **Authorized domains**.
 
-### Storage CORS para arquivos privados
+## Regras Firebase
 
-O chat usa `getBlob()` para que cada leitura de imagem/arquivo passe pelas Storage Rules (em vez de publicar URLs de download portadoras de token). Configure CORS no bucket para os domínios locais e de Hosting:
+Rules incluídas:
 
-```bash
-gcloud storage buckets update gs://SEU_BUCKET_FIREBASE --cors-file=storage.cors.json
-```
+- `firestore.rules` — perfis, membership/cargos, convites, canais, mensagens, menções, reações e typing.
+- `database.rules.json` — cada usuário grava somente sua presença em `/status/{uid}`.
 
-Edite os domínios de exemplo em `storage.cors.json` antes de aplicar. O bucket aparece em `VITE_FIREBASE_STORAGE_BUCKET`.
-
-### Firebase Emulators (opcional)
-
-O Firebase CLI está incluído como dependência de desenvolvimento; rode:
-
-```bash
-npm run firebase:emulators
-```
-
-`firebase.json` define os ports 9099, 8080, 9000, 9199 e 5000. Para a app apontar aos emuladores, defina `VITE_FIREBASE_USE_EMULATORS=true` em `.env` e mantenha o CLI em execução. Eles são úteis para validar as Rules antes de deploy; o projeto do Firebase ainda precisa ser configurado.
-
-## Testes e build
-
-```bash
-npm test
-npm run typecheck
-npm run build
-npm run preview
-```
-
-Os testes de utilitário passaram (3/3), o typecheck passou e o build Vite gerou `dist/`. O build separa módulos Firebase em chunks para reduzir o primeiro arquivo do site. Sem credenciais de um projeto Firebase, não é possível validar login real, listeners, upload ou as Rules contra o serviço/emulador nesta sessão.
-
-## Publicar no Firebase Hosting
-
-1. Instale o CLI, copie `.firebaserc.example` para `.firebaserc` (`cp .firebaserc.example .firebaserc`) e substitua `your-firebase-project-id` pelo ID correto.
-2. Faça login e escolha o projeto:
+O Firebase Storage foi removido do `firebase.json` e o site não faz chamadas ao Storage. As Rules do Firestore/RTDB **ainda precisam ser aplicadas ao projeto**. Para implantá-las com Firebase CLI autorizado:
 
 ```bash
 npx firebase login
 npx firebase use --add
+npx firebase deploy --only firestore,database
 ```
 
-3. Edite `storage.cors.json` com seus domínios e aplique a CORS do bucket. O site é estático e usa SDK cliente; não há servidor próprio para implantar. Depois implante primeiro as regras/dados e então o site:
-
-```bash
-npx firebase deploy --only firestore,database,storage
-npm run build
-npx firebase deploy --only hosting
-```
-
-O `firebase.json` publica `dist/` e redireciona rotas do browser para `index.html`. Nenhum deploy foi feito: o projeto Firebase, o domínio e a autorização do CLI ainda precisam ser fornecidos/configurados pelo proprietário.
+Não exclua dados existentes. Se o projeto ainda não tiver Firestore, crie-o primeiro em modo Native e escolha a região considerando localização/residência de dados; essa decisão é difícil de alterar. O Realtime Database já deve estar criado para a presença.
 
 ## GitHub Pages
 
-O repositório inclui `.github/workflows/pages.yml`. Depois de enviar o projeto para um repositório chamado `vorelio`, selecione **Settings → Pages → Build and deployment → GitHub Actions**. O workflow compila o site e publica o conteúdo de `dist/` na branch `main`; o Vite ajusta automaticamente a base `/vorelio/` para o caminho de Pages.
+O repositório inclui `.github/workflows/pages.yml`; o deploy de Vite ocorre por GitHub Actions. Configure **Settings → Pages → Build and deployment → GitHub Actions**. Vite determina automaticamente a base `/vorelio/` a partir do nome do repositório.
 
-Para habilitar Firebase no site publicado, cadastre as variáveis abaixo em **Settings → Secrets and variables → Actions → Variables**. São identificadores públicos do Firebase Web App, não chaves administrativas. Não adicione `.env`, tokens de CLI nem JSON de service account ao repositório.
+Os valores públicos Firebase ficam nas **Actions Variables** (não precisam ser Secrets):
 
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN`
 - `VITE_FIREBASE_PROJECT_ID`
-- `VITE_FIREBASE_STORAGE_BUCKET`
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
 - `VITE_FIREBASE_DATABASE_URL`
 
-Adicione o domínio `SEU_USUARIO.github.io` aos domínios autorizados do Firebase Authentication e à lista de origens de `storage.cors.json`. Sem essas variáveis, o site publicado continua acessível, mas o login permanece desabilitado e exibe a orientação de configuração. O deploy no GitHub Pages ainda não foi feito nesta etapa.
+Ao atualizar variáveis, execute novamente o workflow **Build and deploy Vorelio to GitHub Pages**. O `.env` local e `.firebaserc` estão ignorados pelo Git.
 
-## Etapa seguinte: voz e compartilhamento de tela
+## Verificações e etapas seguintes
 
-A próxima etapa usará `getUserMedia()` e `getDisplayMedia()`, signaling transacional no Firestore e servidores STUN públicos do Google. O plano é iniciar com malha P2P e impor um limite pequeno de espectadores (recomendado: 3–5, variando por máquina/rede); redes restritivas podem precisar de TURN. Para escalar transmissão para mais pessoas, migrar mídia para um SFU como LiveKit. Nada disso está marcado como ativo nesta etapa.
+`npm test`, `npm run typecheck` e o build Vite foram usados para validar a etapa base. A autenticação e operações Firestore ainda dependem de publicar Rules válidas e confirmar os provedores no Console.
+
+Próxima fase: voz e compartilhamento de tela com `getUserMedia()`/`getDisplayMedia()`, signaling Firestore e STUN público do Google. P2P mesh terá limite prático pequeno (recomendação inicial 3–5 espectadores); redes restritivas podem exigir TURN. Para escalar, migrar mídia para um SFU como LiveKit.

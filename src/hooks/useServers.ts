@@ -22,7 +22,7 @@ export function useServerData(serverId:string|undefined){
     const stopMembers=onSnapshot(query(collection(db,'servers',serverId,'members'),orderBy('joinedAt','asc')),snapshot=>{
       if(!active)return;const docs=snapshot.docs.map(item=>item.data() as ServerMember);profileStops.forEach(stop=>stop());presenceStops.forEach(stop=>stop());profileStops.clear();presenceStops.clear();profileByUid.clear();presenceByUid.clear();
       for(const member of docs){
-        const profileRef=doc(db,'users',member.uid);profileStops.set(member.uid,onSnapshot(profileRef,userDoc=>{if(!active)return;if(userDoc.exists()){const data=userDoc.data();profileByUid.set(member.uid,{uid:member.uid,displayName:String(data.displayName||'Pessoa'),avatarPath:typeof data.avatarPath==='string'?data.avatarPath:null,status:(['online','idle','dnd','invisible'].includes(data.status)?data.status:'online') as Presence,customStatus:String(data.customStatus||'')});}updateMembers(docs);},()=>undefined));
+        const profileRef=doc(db,'users',member.uid);profileStops.set(member.uid,onSnapshot(profileRef,userDoc=>{if(!active)return;if(userDoc.exists()){const data=userDoc.data();profileByUid.set(member.uid,{uid:member.uid,displayName:String(data.displayName||'Pessoa'),avatarDataUrl:typeof data.avatarDataUrl==='string'?data.avatarDataUrl:null,status:(['online','idle','dnd','invisible'].includes(data.status)?data.status:'online') as Presence,customStatus:String(data.customStatus||'')});}updateMembers(docs);},()=>undefined));
         presenceStops.set(member.uid,subscribePresence(member.uid,state=>{presenceByUid.set(member.uid,state);updateMembers(docs);}));
       }
       updateMembers(docs);firstMembers=true;if(firstCategories&&firstChannels)setLoading(false);

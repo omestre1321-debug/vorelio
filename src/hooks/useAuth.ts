@@ -14,7 +14,7 @@ export function useAuth(){
       if(!current){setProfile(null);setLoading(false);return;}
       setLoading(true);
       try{const next=await ensureProfile(current);if(active)setProfile(next);}
-      catch{if(active){setProfile({uid:current.uid,displayName:current.displayName||current.email?.split('@')[0]||'Pessoa',avatarPath:null,status:'online',customStatus:''});setProfileError('Não foi possível carregar seu perfil. Confira as regras do Firestore.');}}
+      catch{if(active){setProfile({uid:current.uid,displayName:current.displayName||current.email?.split('@')[0]||'Pessoa',avatarDataUrl:null,status:'online',customStatus:''});setProfileError('Não foi possível carregar seu perfil. Confira as regras do Firestore.');}}
       finally{if(active)setLoading(false);}
     });
     return()=>{active=false;unsubscribe();};

@@ -31,6 +31,19 @@ service cloud.firestore {
         && channelAllows(serverId, channelId, 'canView')
         && channelAllows(serverId, channelId, 'canSend');
     }
+    function validInlineAttachment(item) {
+      return item is map
+        && item.keys().hasOnly(['dataUrl', 'name', 'contentType', 'size'])
+        && item.dataUrl is string && item.dataUrl.size() <= 180000
+        && item.name is string && item.name.size() <= 120
+        && item.contentType in ['image/webp', 'application/pdf', 'text/plain']
+        && item.size is int && item.size <= 122880;
+    }
+    function validInlineAttachments(items) {
+      return items is list && items.size() <= 2
+        && (items.size() < 1 || validInlineAttachment(items[0]))
+        && (items.size() < 2 || validInlineAttachment(items[1]));
+    }
     function validInviteJoin(serverId, userId) {
       let inviteCode = request.resource.data.get('inviteCode', '');
       let path = invitePath(serverId, inviteCode);
@@ -47,21 +60,21 @@ service cloud.firestore {
     match /users/{userId} {
       allow get, list: if signedIn();
       allow create: if signedIn() && uid() == userId
-        && request.resource.data.keys().hasOnly(['displayName', 'avatarPath', 'status', 'customStatus', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'status', 'customStatus', 'createdAt', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 32
         && request.resource.data.status in ['online', 'idle', 'dnd', 'invisible']
-        && (request.resource.data.avatarPath == null || (request.resource.data.avatarPath is string && request.resource.data.avatarPath.matches('^users/' + userId + '/avatar/[^/]+$')))
+        && (request.resource.data.avatarDataUrl == null || (request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 140000 && request.resource.data.avatarDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')))
         && request.resource.data.get('customStatus', '') is string
         && request.resource.data.get('customStatus', '').size() <= 64;
       allow update: if signedIn() && uid() == userId
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarPath', 'status', 'customStatus', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'status', 'customStatus', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 32
         && request.resource.data.status in ['online', 'idle', 'dnd', 'invisible']
-        && (request.resource.data.avatarPath == null || (request.resource.data.avatarPath is string && request.resource.data.avatarPath.matches('^users/' + userId + '/avatar/[^/]+$')))
+        && (request.resource.data.avatarDataUrl == null || (request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 140000 && request.resource.data.avatarDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')))
         && request.resource.data.get('customStatus', '') is string
         && request.resource.data.get('customStatus', '').size() <= 64;
       allow delete: if signedIn() && uid() == userId;
@@ -87,24 +100,24 @@ service cloud.firestore {
       allow get: if isMember(serverId);
       allow list: if signedIn() && resource.data.ownerId == uid();
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['name', 'description', 'iconPath', 'ownerId', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'description', 'iconDataUrl', 'ownerId', 'createdAt', 'updatedAt'])
         && request.resource.data.ownerId == uid()
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 64
         && request.resource.data.description is string
         && request.resource.data.description.size() <= 220
-        && request.resource.data.iconPath == null
+        && request.resource.data.iconDataUrl == null
         && getAfter(memberPath(serverId, uid())).data.role == 'owner';
       allow update: if canManage(serverId)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'iconPath', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'iconDataUrl', 'updatedAt'])
         && request.resource.data.ownerId == resource.data.ownerId
         && request.resource.data.name is string
         && request.resource.data.name.size() >= 2
         && request.resource.data.name.size() <= 64
         && request.resource.data.description is string
         && request.resource.data.description.size() <= 220
-        && (request.resource.data.iconPath == null || (request.resource.data.iconPath is string && request.resource.data.iconPath.matches('^servers/' + serverId + '/icon/[^/]+/[^/]+$')));
+        && (request.resource.data.iconDataUrl == null || (request.resource.data.iconDataUrl is string && request.resource.data.iconDataUrl.size() <= 180000 && request.resource.data.iconDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')));
       allow delete: if signedIn() && resource.data.ownerId == uid();
 
       match /members/{userId} {
@@ -172,7 +185,7 @@ service cloud.firestore {
             && (!('replyToId' in request.resource.data)
               || exists(/databases/$(database)/documents/servers/$(serverId)/channels/$(channelId)/messages/$(request.resource.data.replyToId)))
             && request.resource.data.get('mentionIds', []).size() <= 20
-            && request.resource.data.get('attachments', []).size() <= 4;
+            && validInlineAttachments(request.resource.data.get('attachments', []));
           allow update: if canSendChannel(serverId, channelId)
             && resource.data.authorId == uid()
             && request.time < resource.data.createdAt + duration.value(15, 'm')
