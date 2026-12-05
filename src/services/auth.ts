@@ -1,5 +1,5 @@
 import{createUserWithEmailAndPassword,GoogleAuthProvider,signInWithEmailAndPassword,signInWithPopup,signOut,updateProfile,type User as FirebaseUser}from'firebase/auth';
-import{doc,runTransaction,serverTimestamp,updateDoc}from'firebase/firestore';
+import{doc,getDoc,serverTimestamp,setDoc,updateDoc}from'firebase/firestore';
 import{requireFirebase}from'../firebase';
 import type{Presence,UserProfile}from'../types/models';
 const inFlightProfiles=new Map<string,Promise<UserProfile>>();
@@ -12,9 +12,14 @@ export function ensureProfile(user:FirebaseUser):Promise<UserProfile>{
   return task;
 }
 async function ensureProfileOnce(user:FirebaseUser):Promise<UserProfile>{
-  const{db}=requireFirebase();const reference=doc(db,'users',user.uid);
-  return runTransaction(db,async transaction=>{const current=await transaction.get(reference);if(!current.exists()){const proposedName=user.email?pendingDisplayNames.get(user.email.trim().toLowerCase()):undefined;const profile:UserProfile={uid:user.uid,displayName:proposedName||user.displayName?.trim()||user.email?.split('@')[0]||'Pessoa',avatarDataUrl:null,status:'online',customStatus:''};transaction.set(reference,{displayName:profile.displayName,avatarDataUrl:null,status:'online',customStatus:'',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});return profile;}const data=current.data();return{uid:user.uid,displayName:String(data.displayName||user.displayName||'Pessoa'),avatarDataUrl:typeof data.avatarDataUrl==='string'?data.avatarDataUrl:null,status:isPresence(data.status)?data.status:'online',customStatus:typeof data.customStatus==='string'?data.customStatus:''};});
+  const{db}=requireFirebase();const reference=doc(db,'users',user.uid);const current=await getDoc(reference);
+  if(current.exists())return profileFromData(user,current.data());
+  const proposedName=user.email?pendingDisplayNames.get(user.email.trim().toLowerCase()):undefined;
+  const profile:UserProfile={uid:user.uid,displayName:proposedName||user.displayName?.trim()||user.email?.split('@')[0]||'Pessoa',avatarDataUrl:null,status:'online',customStatus:''};
+  try{await setDoc(reference,{displayName:profile.displayName,avatarDataUrl:null,status:'online',customStatus:'',createdAt:serverTimestamp(),updatedAt:serverTimestamp()});return profile;}
+  catch(error){const raced=await getDoc(reference).catch(()=>null);if(raced?.exists())return profileFromData(user,raced.data());throw error;}
 }
+function profileFromData(user:FirebaseUser,data:Record<string,unknown>):UserProfile{return{uid:user.uid,displayName:String(data.displayName||user.displayName||'Pessoa'),avatarDataUrl:typeof data.avatarDataUrl==='string'?data.avatarDataUrl:null,status:isPresence(data.status)?data.status:'online',customStatus:typeof data.customStatus==='string'?data.customStatus:''};}
 function isPresence(value:unknown):value is Presence{return value==='online'||value==='idle'||value==='dnd'||value==='invisible';}
 export async function register(email:string,password:string,displayName:string){const{auth}=requireFirebase();const normalizedEmail=email.trim().toLowerCase();pendingDisplayNames.set(normalizedEmail,displayName.trim());let created:FirebaseUser|null=null;try{const credential=await createUserWithEmailAndPassword(auth,normalizedEmail,password);created=credential.user;await updateProfile(credential.user,{displayName:displayName.trim()});await ensureProfile(credential.user);return credential.user;}catch(error){if(created&&auth.currentUser?.uid===created.uid)await signOut(auth).catch(()=>undefined);if((error as{code?:string})?.code==='permission-denied')throw new Error('A conta existe em Firebase Authentication, mas o Firestore negou o perfil. Publique as regras atuais do Firestore e entre com este e-mail.');throw error;}finally{pendingDisplayNames.delete(normalizedEmail);}}
 export async function login(email:string,password:string){const{auth}=requireFirebase();return(await signInWithEmailAndPassword(auth,email.trim().toLowerCase(),password)).user;}
