@@ -79,6 +79,7 @@ Os valores públicos Firebase ficam nas **Actions Variables** (não precisam ser
 - `VITE_FIREBASE_MESSAGING_SENDER_ID`
 - `VITE_FIREBASE_APP_ID`
 - `VITE_FIREBASE_DATABASE_URL`
+- `VITE_FIREBASE_APPCHECK_SITE_KEY` (opcional, para App Check)
 
 Ao atualizar variáveis, execute novamente o workflow **Build and deploy Vorelio to GitHub Pages**. O `.env` local e `.firebaserc` estão ignorados pelo Git.
 
