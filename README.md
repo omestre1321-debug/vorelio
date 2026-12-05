@@ -4,7 +4,7 @@
 
 ## Etapa base implementada
 
-- Firebase Authentication por e-mail/senha e Google; perfil com nome, avatar compacto e presença.
+- Firebase Authentication exclusivamente com Google; perfil com nome, avatar compacto e presença.
 - Servidores, ícones, categorias/canais, convites e entrada por convite.
 - Chat Firestore em tempo real com paginação, resposta, edição/exclusão, reações, menções, indicador de digitação e anexos pequenos.
 - Quatro colunas no desktop e painéis adaptados para celular.
@@ -48,7 +48,7 @@ npm install --include=dev
 npm run dev
 ```
 
-Abra `http://localhost:5173`. Se `.env` estiver incompleto, a tela orienta conectar o Firebase e mantém a autenticação desabilitada. Para Google, habilite Email/Password e Google em **Firebase Console → Authentication → Sign-in method** e adicione o domínio do site em **Authorized domains**.
+Abra `http://localhost:5173`. Se `.env` estiver incompleto, a tela orienta conectar o Firebase e mantém a autenticação desabilitada. Habilite somente o provedor Google em **Firebase Console → Authentication → Sign-in method** e adicione `omestre1321.github.io` (e `localhost` para desenvolvimento local) em **Authorized domains**. O site não oferece cadastro nem login por e-mail/senha.
 
 ## Regras Firebase
 
@@ -85,6 +85,6 @@ Ao atualizar variáveis, execute novamente o workflow **Build and deploy Vorelio
 
 ## Verificações e etapas seguintes
 
-`npm test`, `npm run typecheck` e o build Vite foram usados para validar a etapa base. A autenticação e operações Firestore ainda dependem de publicar Rules válidas e confirmar os provedores no Console.
+`npm test`, `npm run typecheck` e o build Vite foram usados para validar a etapa base. A autenticação depende de habilitar o provedor Google e os domínios autorizados; as operações Firestore dependem de Rules publicadas corretamente.
 
 Próxima fase: voz e compartilhamento de tela com `getUserMedia()`/`getDisplayMedia()`, signaling Firestore e STUN público do Google. P2P mesh terá limite prático pequeno (recomendação inicial 3–5 espectadores); redes restritivas podem exigir TURN. Para escalar, migrar mídia para um SFU como LiveKit.
