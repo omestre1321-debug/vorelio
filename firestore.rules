@@ -173,6 +173,62 @@ service cloud.firestore {
           && (request.resource.data.categoryId == null || exists(/databases/$(database)/documents/servers/$(serverId)/categories/$(request.resource.data.categoryId)));
         allow delete: if canManageChannels(serverId);
 
+        match /rtcSessions/{sessionId} {
+          function sessionMember() {
+            return isMember(serverId)
+              && resource.data.participants is list
+              && resource.data.participants.hasAny([uid()]);
+          }
+          allow get: if canViewChannel(serverId, channelId)
+            && (!exists(/databases/$(database)/documents/servers/$(serverId)/channels/$(channelId)/rtcSessions/$(sessionId))
+              || resource.data.participants.hasAny([uid()]));
+          allow list: if sessionMember();
+          allow create: if canViewChannel(serverId, channelId)
+            && request.resource.data.keys().hasOnly(['participants', 'offerer', 'offer', 'createdAt', 'updatedAt'])
+            && request.resource.data.participants is list
+            && request.resource.data.participants.size() == 2
+            && request.resource.data.participants[0] is string
+            && request.resource.data.participants[1] is string
+            && request.resource.data.participants.hasAny([uid()])
+            && request.resource.data.participants[0] != request.resource.data.participants[1]
+            && request.resource.data.offerer == uid()
+            && request.resource.data.offer is map
+            && request.resource.data.offer.keys().hasOnly(['type', 'sdp'])
+            && request.resource.data.offer.type == 'offer'
+            && request.resource.data.offer.sdp is string
+            && request.resource.data.offer.sdp.size() <= 12000
+            && request.resource.data.createdAt == request.time
+            && request.resource.data.updatedAt == request.time;
+          allow update: if sessionMember()
+            && uid() != resource.data.offerer
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answer', 'updatedAt'])
+            && request.resource.data.answer is map
+            && request.resource.data.answer.keys().hasOnly(['type', 'sdp'])
+            && request.resource.data.answer.type == 'answer'
+            && request.resource.data.answer.sdp is string
+            && request.resource.data.answer.sdp.size() <= 12000
+            && request.resource.data.updatedAt == request.time;
+          allow delete: if sessionMember();
+
+          match /candidates/{candidateId} {
+            function canAccessSession() {
+              return isMember(serverId)
+                && get(/databases/$(database)/documents/servers/$(serverId)/channels/$(channelId)/rtcSessions/$(sessionId)).data.participants.hasAny([uid()]);
+            }
+            allow get, list: if canAccessSession();
+            allow create: if canAccessSession()
+              && request.resource.data.keys().hasOnly(['fromUid', 'candidate', 'createdAt'])
+              && request.resource.data.fromUid == uid()
+              && request.resource.data.candidate is map
+              && request.resource.data.candidate.keys().hasOnly(['candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment'])
+              && request.resource.data.candidate.candidate is string
+              && request.resource.data.candidate.candidate.size() <= 4096
+              && request.resource.data.createdAt == request.time;
+            allow delete: if canAccessSession();
+            allow update: if false;
+          }
+        }
+
         match /messages/{messageId} {
           allow read: if canViewChannel(serverId, channelId);
           allow create: if canSendChannel(serverId, channelId)

@@ -8,7 +8,7 @@ import "./styles/components.css";
 import "./styles/landing.css";
 import "./styles/auth.css";
 import "./styles/chat-polish.css";
-import "./styles/rooms.css";
+import "./styles/voice-room.css";
 const root = document.getElementById("root");
 if (!root) throw new Error("Elemento #root não encontrado.");
 createRoot(root).render(

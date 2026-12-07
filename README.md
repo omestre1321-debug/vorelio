@@ -7,10 +7,11 @@
 - Landing page responsiva, login/cadastro com validação de e-mail e senha e acesso com Google; perfil com nome, avatar compacto e presença.
 - Servidores, ícones, categorias/canais, convites e entrada por convite.
 - Chat Firestore em tempo real com paginação, resposta, edição/exclusão, reações, menções, indicador de digitação e anexos pequenos.
-- Quatro colunas no desktop e painéis adaptados para celular.
+- Voz, câmera e compartilhamento de tela P2P com WebRTC, sinalização Firestore e presença efêmera no Realtime Database; limite inicial de cinco participantes.
+- Quatro colunas no desktop e navegação adaptada para celular.
 - Rules de Firestore e Realtime Database, Hosting para SPA e workflow GitHub Pages.
 
-Canais de voz e palco aparecem como próximos passos e **não simulam** uma ligação ativa. Ainda faltam DMs/amigos, contadores de não lidas, gestão visual de cargos/permissões, banimentos e preferências avançadas de dispositivos.
+O WebRTC usa STUN público e conexões diretas; redes restritivas podem exigir TURN. Ainda faltam DMs/amigos, contadores de não lidas, gestão visual de cargos/permissões, banimentos e preferências avançadas de dispositivos.
 
 ## Sem Firebase Storage
 
@@ -27,11 +28,13 @@ servers/{serverId}
   members/{uid}                                   # cargo, entrada e convite usado
   categories/{categoryId}
   channels/{channelId}
+    rtcSessions/{sessionId}                       # SDP e ICE para voz, câmera e compartilhamento
     messages/{messageId}                          # texto, mentions, data URLs compactas
       reactions/{uid_emoji}
     typing/{uid}                                   # presença transitória com expiração
   invites/{code}                                  # expiração e limite de usos
 RTDB /status/{uid}                                # online/offline + lastChanged
+RTDB /voiceRooms/{serverId}/{channelId}/participants/{uid} # presença e estados de mídia
 ```
 
 O Firestore usa índices simples nativos; `firestore.indexes.json` não precisa de índices compostos para as consultas atuais. As Rules restringem documentos a usuários autenticados, membros, cargos e permissões de canal.
@@ -54,10 +57,10 @@ Abra `http://localhost:5173`. Se `.env` estiver incompleto, a tela orienta conec
 
 Rules incluídas:
 
-- `firestore.rules` — perfis, membership/cargos, convites, canais, mensagens, menções, reações e typing.
-- `database.rules.json` — cada usuário grava somente sua presença em `/status/{uid}`.
+- `firestore.rules` — perfis, membership/cargos, convites, canais, mensagens, menções, reações, typing e signaling WebRTC (SDP/ICE).
+- `database.rules.json` — status próprio em `/status/{uid}` e presença de voz vinculada ao UID em `/voiceRooms/.../participants/{uid}`.
 
-O Firebase Storage foi removido do `firebase.json` e o site não faz chamadas ao Storage. As Rules do Firestore/RTDB **ainda precisam ser aplicadas ao projeto**. Para implantá-las com Firebase CLI autorizado:
+O Firebase Storage foi removido do `firebase.json` e o site não faz chamadas ao Storage. As Rules do Firestore/RTDB **precisam ser aplicadas ao projeto** para habilitar servidores, voz, vídeo e compartilhamento. Para voz, o domínio deve estar em HTTPS (GitHub Pages já oferece isso), o navegador precisa permitir microfone/tela e as novas Rules devem estar publicadas. Para implantá-las com Firebase CLI autorizado:
 
 ```bash
 npx firebase login
@@ -89,6 +92,6 @@ O guia de estilo, paleta, tipografia, tokens e componentes base estão em `docs/
 
 ## Verificações e etapas seguintes
 
-`npm test`, `npm run typecheck` e o build Vite foram usados para validar a etapa base. A autenticação depende de habilitar o provedor Google e os domínios autorizados; as operações Firestore dependem de Rules publicadas corretamente.
+`npm test`, `npm run typecheck` e o build Vite foram usados para validar a etapa base. A autenticação depende de habilitar Email/Password e Google e os domínios autorizados; as operações Firestore dependem de Rules publicadas corretamente.
 
-Próxima fase: voz e compartilhamento de tela com `getUserMedia()`/`getDisplayMedia()`, signaling Firestore e STUN público do Google. P2P mesh terá limite prático pequeno (recomendação inicial 3–5 espectadores); redes restritivas podem exigir TURN. Para escalar, migrar mídia para um SFU como LiveKit.
+A sinalização do WebRTC fica nos documentos `rtcSessions`; o áudio e o vídeo trafegam P2P e não são armazenados no Firebase. O limite de cinco participantes evita sobrecarregar uma malha P2P pequena. Para ampliar salas e melhorar redes restritivas, configure TURN ou migre a mídia para um SFU como LiveKit.

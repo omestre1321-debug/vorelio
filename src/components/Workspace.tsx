@@ -19,7 +19,7 @@ import { Avatar } from "./Avatar";
 import { ChannelSidebar } from "./ChannelSidebar";
 import { ChatView } from "./ChatView";
 import { MemberSidebar } from "./MemberSidebar";
-import { VoiceStagePreview } from "./VoiceStagePreview";
+import { VoiceRoom } from "./VoiceRoom";
 import { ServerRail } from "./ServerRail";
 import {
   CategoryDialog,
@@ -551,7 +551,13 @@ export function Workspace({
             onOpenMembers={() => setMobileMembersOpen(true)}
           />
         ) : activeServer && activeChannel ? (
-          <VoiceStagePreview channel={activeChannel} />
+          <VoiceRoom
+            serverId={activeServer.id}
+            channel={activeChannel}
+            userId={userId}
+            profile={profile}
+            members={members}
+          />
         ) : activeServer ? (
           <div className="workspace-loading">
             <span>Escolha um canal na lista.</span>

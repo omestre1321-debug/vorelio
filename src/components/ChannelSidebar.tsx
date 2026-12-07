@@ -93,9 +93,9 @@ export function ChannelSidebar(props: Props) {
           {channel.type !== "text" && (
             <span
               className="channel-preview-tag"
-              title="Recurso em desenvolvimento"
+              title="Voz e transmissão de tela via WebRTC"
             >
-              em dev.
+              {channel.type === "voice" ? "voz P2P" : "tela P2P"}
             </span>
           )}
         </button>
@@ -308,8 +308,8 @@ export function ChannelSidebar(props: Props) {
         <div className="sidebar-help-note">
           <span>VOZ E TELA</span>
           <p>
-            A prévia visual está pronta; a conexão real de voz e tela ainda está
-            em desenvolvimento.
+            Voz e tela P2P para até cinco pessoas. Redes restritivas podem
+            exigir TURN.
           </p>
         </div>
       </div>

@@ -38,16 +38,16 @@ const features = [
   {
     icon: Headphones,
     title: "Voz que aproxima",
-    copy: "Salas onde a comunidade pode entrar, conversar e ficar à vontade.",
-    status: "Em desenvolvimento",
-    tone: "warning" as const,
+    copy: "Converse com microfone, câmera opcional e controles de áudio em salas ao vivo.",
+    status: "Beta · até 5 pessoas",
+    tone: "success" as const,
   },
   {
     icon: MonitorUp,
     title: "Tela em conjunto",
-    copy: "Apresente uma ideia, jogue ou trabalhe lado a lado em tempo real.",
-    status: "Em desenvolvimento",
-    tone: "warning" as const,
+    copy: "Mostre sua tela para a sala e ajuste volume, qualidade e tela cheia.",
+    status: "Beta P2P",
+    tone: "success" as const,
   },
   {
     icon: UsersRound,
@@ -75,7 +75,7 @@ const questions = [
   },
   {
     q: "Voz e transmissão de tela já funcionam?",
-    a: "Esses recursos ainda estão em desenvolvimento. A interface e a arquitetura estão sendo preparadas, mas não vamos mostrar uma transmissão falsa como se estivesse ao vivo.",
+    a: "Voz, câmera e compartilhamento P2P estão implementados para salas pequenas (até cinco pessoas). Você precisa publicar as Rules atuais do Firestore e Realtime Database; algumas redes também exigem um servidor TURN.",
   },
   {
     q: "O Vorelio usa Firebase Storage?",
@@ -318,9 +318,7 @@ export function LandingPage({
                           <MonitorUp size={12} /> PRÉVIA DE TELA
                         </small>
                         <b>Uma ideia, vista em conjunto</b>
-                        <span>
-                          Demonstração visual · recurso em desenvolvimento
-                        </span>
+                        <span>Mockup ilustrativo · transmissão P2P</span>
                       </div>
                     </div>
                     <div className="product-composer">
@@ -393,8 +391,8 @@ export function LandingPage({
         </section>
         <section className="screen-showcase" id="transmissao">
           <div className="screen-showcase-copy">
-            <Badge tone="warning" icon={<MonitorUp size={13} />}>
-              Em desenvolvimento
+            <Badge tone="success" icon={<MonitorUp size={13} />}>
+              Beta · transmissão P2P
             </Badge>
             <h2>
               Mais do que mostrar.
@@ -402,10 +400,9 @@ export function LandingPage({
               <span>Compartilhe o momento.</span>
             </h2>
             <p>
-              Quando a transmissão de tela estiver pronta, sua comunidade poderá
-              assistir, comentar e construir ideias lado a lado. Estamos
-              preparando essa experiência com cuidado — sem fingir que ela já
-              está ao vivo.
+              Compartilhe uma janela ou a tela inteira com quem está na sala,
+              ajuste a qualidade e recupere o controle com um clique. O modo P2P
+              funciona melhor em salas pequenas; algumas redes exigem TURN.
             </p>
             <Button
               variant="secondary"
@@ -417,7 +414,7 @@ export function LandingPage({
           </div>
           <div
             className="screen-demo"
-            aria-label="Ilustração conceitual da futura transmissão de tela"
+            aria-label="Ilustração da experiência de compartilhamento de tela"
           >
             <div className="demo-window">
               <div className="demo-toolbar">
@@ -429,9 +426,7 @@ export function LandingPage({
               </div>
               <div className="demo-canvas">
                 <div className="demo-surface-grid" />
-                <div className="demo-canvas-tag">
-                  CONCEITO DE TELA COMPARTILHADA
-                </div>
+                <div className="demo-canvas-tag">PRÉVIA ILUSTRATIVA</div>
                 <div className="demo-orbit demo-orbit-one" />
                 <div className="demo-orbit demo-orbit-two" />
                 <div className="demo-object demo-object-one" />
