@@ -4,13 +4,13 @@
 
 ## Etapa base implementada
 
-- Firebase Authentication exclusivamente com Google; perfil com nome, avatar compacto e presença.
+- Landing page responsiva, login/cadastro com validação de e-mail e senha e acesso com Google; perfil com nome, avatar compacto e presença.
 - Servidores, ícones, categorias/canais, convites e entrada por convite.
 - Chat Firestore em tempo real com paginação, resposta, edição/exclusão, reações, menções, indicador de digitação e anexos pequenos.
 - Quatro colunas no desktop e painéis adaptados para celular.
 - Rules de Firestore e Realtime Database, Hosting para SPA e workflow GitHub Pages.
 
-Canais de voz e palco aparecem como próximos passos e **não simulam** uma ligação ativa. Também faltam DMs/amigos, contadores de não lidas, gestão visual de cargos/permissões, banimentos, tema claro e preferências de dispositivos.
+Canais de voz e palco aparecem como próximos passos e **não simulam** uma ligação ativa. Ainda faltam DMs/amigos, contadores de não lidas, gestão visual de cargos/permissões, banimentos e preferências avançadas de dispositivos.
 
 ## Sem Firebase Storage
 
@@ -48,7 +48,7 @@ npm install --include=dev
 npm run dev
 ```
 
-Abra `http://localhost:5173`. Se `.env` estiver incompleto, a tela orienta conectar o Firebase e mantém a autenticação desabilitada. Habilite somente o provedor Google em **Firebase Console → Authentication → Sign-in method** e adicione `omestre1321.github.io` (e `localhost` para desenvolvimento local) em **Authorized domains**. O site não oferece cadastro nem login por e-mail/senha.
+Abra `http://localhost:5173`. Se `.env` estiver incompleto, a tela orienta conectar o Firebase e mantém a autenticação desabilitada. Habilite Email/Password e Google em **Firebase Console → Authentication → Sign-in method** e adicione `omestre1321.github.io` (e `localhost` para desenvolvimento local) em **Authorized domains**.
 
 ## Regras Firebase
 
@@ -82,6 +82,10 @@ Os valores públicos Firebase ficam nas **Actions Variables** (não precisam ser
 - `VITE_FIREBASE_APPCHECK_SITE_KEY` (opcional, para App Check)
 
 Ao atualizar variáveis, execute novamente o workflow **Build and deploy Vorelio to GitHub Pages**. O `.env` local e `.firebaserc` estão ignorados pelo Git.
+
+## Identidade visual
+
+O guia de estilo, paleta, tipografia, tokens e componentes base estão em `docs/design-system.md`. A interface oferece tema escuro e claro; a preferência fica salva neste navegador.
 
 ## Verificações e etapas seguintes
 

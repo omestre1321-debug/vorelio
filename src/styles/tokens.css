@@ -1,0 +1,79 @@
+:root {
+  color-scheme: dark;
+  font-family: "Inter", sans-serif;
+  --font-ui: "Inter", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", sans-serif;
+  --canvas: #0c1320;
+  --surface-1: #121d2c;
+  --surface-2: #18263a;
+  --surface-3: #22334b;
+  --border: #2b3b51;
+  --accent: #9b8cff;
+  --accent-strong: #b4a9ff;
+  --accent-rgb: 155 140 255;
+  --secondary: #62dcc6;
+  --secondary-rgb: 98 220 198;
+  --text: #f3f6fc;
+  --text-soft: #b2bed0;
+  --text-muted: #8190a7;
+  --success: #5ad5a5;
+  --success-rgb: 90 213 165;
+  --warning: #f4bd69;
+  --warning-rgb: 244 189 105;
+  --danger: #f18491;
+  --danger-rgb: 241 132 145;
+  --shadow: 0 20px 70px rgb(2 8 18 / 36%);
+  --shadow-soft: 0 10px 32px rgb(2 8 18 / 20%);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+  --ease: cubic-bezier(0.2, 0.7, 0.25, 1);
+  --duration-fast: 160ms;
+  --duration-ui: 210ms;
+  --bg: var(--canvas);
+  --bg-2: var(--surface-1);
+  --panel: var(--surface-1);
+  --panel-2: var(--surface-2);
+  --panel-3: var(--surface-3);
+  --line: var(--border);
+  --muted: var(--text-soft);
+  --subtle: var(--text-muted);
+  --lime: var(--accent);
+  --lime-dim: rgb(var(--accent-rgb) / 14%);
+  --coral: var(--secondary);
+  --red: var(--danger);
+  --green: var(--success);
+  --yellow: var(--warning);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --canvas: #f4f7fb;
+  --surface-1: #ffffff;
+  --surface-2: #eaf0f7;
+  --surface-3: #dde7f2;
+  --border: #dce4ee;
+  --accent: #6857e8;
+  --accent-strong: #5746d6;
+  --accent-rgb: 104 87 232;
+  --secondary: #168d83;
+  --secondary-rgb: 22 141 131;
+  --text: #17243a;
+  --text-soft: #52657e;
+  --text-muted: #71839a;
+  --success: #16875f;
+  --success-rgb: 22 135 95;
+  --warning: #a56708;
+  --warning-rgb: 165 103 8;
+  --danger: #c44558;
+  --danger-rgb: 196 69 88;
+  --shadow: 0 20px 70px rgb(31 53 82 / 14%);
+  --shadow-soft: 0 10px 32px rgb(31 53 82 / 9%);
+}
+html {
+  font-family: var(--font-ui);
+  scroll-behavior: smooth;
+}
+body {
+  color: var(--text);
+}

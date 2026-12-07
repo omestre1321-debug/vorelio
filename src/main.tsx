@@ -1,2 +1,18 @@
-import{StrictMode}from'react';import{createRoot}from'react-dom/client';import App from'./App';import'./styles/global.css';
-const root=document.getElementById('root');if(!root)throw new Error('Elemento #root não encontrado.');createRoot(root).render(<StrictMode><App/></StrictMode>);
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import "./styles/tokens.css";
+import "./styles/global.css";
+import "./styles/workspace.css";
+import "./styles/components.css";
+import "./styles/landing.css";
+import "./styles/auth.css";
+import "./styles/chat-polish.css";
+import "./styles/rooms.css";
+const root = document.getElementById("root");
+if (!root) throw new Error("Elemento #root não encontrado.");
+createRoot(root).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
