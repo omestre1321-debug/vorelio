@@ -18,6 +18,10 @@ import { requireFirebase } from "../firebase";
 import type { Presence, UserProfile } from "../types/models";
 const inFlightProfiles = new Map<string, Promise<UserProfile>>();
 const pendingDisplayNames = new Map<string, string>();
+function profileName(value: string) {
+  const normalized = Array.from(value.trim()).slice(0, 32).join("");
+  return normalized.length >= 2 ? normalized : "Pessoa";
+}
 
 export function ensureProfile(user: FirebaseUser): Promise<UserProfile> {
   const existing = inFlightProfiles.get(user.uid);
@@ -46,11 +50,9 @@ async function ensureProfileOnce(user: FirebaseUser): Promise<UserProfile> {
     : undefined;
   const profile: UserProfile = {
     uid: user.uid,
-    displayName:
-      pendingName ||
-      user.displayName?.trim() ||
-      user.email?.split("@")[0] ||
-      "Pessoa",
+    displayName: profileName(
+      pendingName || user.displayName || user.email?.split("@")[0] || "Pessoa",
+    ),
     avatarDataUrl: null,
     status: "online",
     customStatus: "",
@@ -100,14 +102,15 @@ export async function register(
 ) {
   const { auth } = requireFirebase();
   const normalizedEmail = email.trim().toLowerCase();
-  pendingDisplayNames.set(normalizedEmail, displayName.trim());
+  const normalizedName = profileName(displayName);
+  pendingDisplayNames.set(normalizedEmail, normalizedName);
   try {
     const credential = await createUserWithEmailAndPassword(
       auth,
       normalizedEmail,
       password,
     );
-    await updateProfile(credential.user, { displayName: displayName.trim() });
+    await updateProfile(credential.user, { displayName: normalizedName });
     await ensureProfile(credential.user);
     return credential.user;
   } finally {

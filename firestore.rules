@@ -121,7 +121,9 @@ service cloud.firestore {
       allow delete: if signedIn() && resource.data.ownerId == uid();
 
       match /members/{userId} {
-        allow get, list: if isMember(serverId);
+        // A user must be able to check their own membership document before joining via invite.
+        allow get: if isMember(serverId) || (signedIn() && userId == uid());
+        allow list: if isMember(serverId);
         allow create: if signedIn() && userId == uid() && (
           (getAfter(serverPath(serverId)).data.ownerId == uid() && request.resource.data.role == 'owner')
           || validInviteJoin(serverId, userId)
@@ -235,8 +237,10 @@ service cloud.firestore {
             && request.resource.data.keys().hasOnly(['authorId', 'content', 'createdAt', 'updatedAt', 'replyToId', 'mentionIds', 'attachments'])
             && request.resource.data.authorId == uid()
             && request.resource.data.content is string
-            && request.resource.data.content.size() >= 1
             && request.resource.data.content.size() <= 4000
+            && (request.resource.data.content.size() >= 1
+              || (request.resource.data.get('attachments', []) is list
+                && request.resource.data.get('attachments', []).size() > 0))
             && request.resource.data.createdAt == request.time
             && (!('replyToId' in request.resource.data)
               || exists(/databases/$(database)/documents/servers/$(serverId)/channels/$(channelId)/messages/$(request.resource.data.replyToId)))
@@ -272,7 +276,7 @@ service cloud.firestore {
             && request.resource.data.displayName is string
             && request.resource.data.expiresAt > request.time
             && request.resource.data.expiresAt < request.time + duration.value(20, 's');
-          allow delete: if signedIn() && userId == uid();
+          allow delete: if canModerate(serverId) || (signedIn() && userId == uid());
         }
       }
 
