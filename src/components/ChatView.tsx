@@ -25,6 +25,8 @@ import {
 import type { DocumentSnapshot } from "firebase/firestore";
 import { Avatar } from "./Avatar";
 import { MessageItem } from "./MessageItem";
+import { Field } from "./ui/Field";
+import { Textarea } from "./ui/Textarea";
 import {
   clearTyping,
   deleteMessage,
@@ -474,12 +476,19 @@ export function ChatView({
                       void updateMessage(message.id);
                     }}
                   >
-                    <textarea
-                      autoFocus
-                      value={editDraft}
-                      onChange={(event) => setEditDraft(event.target.value)}
-                      maxLength={4000}
-                    />
+                    <Field
+                      id={`edit-message-${message.id}`}
+                      label="Editar mensagem"
+                    >
+                      <Textarea
+                        id={`edit-message-${message.id}`}
+                        autoFocus
+                        value={editDraft}
+                        onChange={(event) => setEditDraft(event.target.value)}
+                        maxLength={4000}
+                        rows={3}
+                      />
+                    </Field>
                     <div>
                       <button type="button" onClick={() => setEditingId(null)}>
                         Cancelar
@@ -642,7 +651,8 @@ export function ChatView({
               event.target.value = "";
             }}
           />
-          <textarea
+          <Textarea
+            id={`message-draft-${channel.id}`}
             ref={editorRef}
             aria-label={`Mensagem para #${channel.name}`}
             value={draft}
@@ -653,6 +663,7 @@ export function ChatView({
             placeholder={`Mensagem para #${channel.name}`}
             rows={1}
             maxLength={4000}
+            className="composer-message-input"
           />
           <button
             className="send-button"

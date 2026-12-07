@@ -20,6 +20,7 @@ import {
 import { Avatar } from "./Avatar";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
+import { Select } from "./ui/Select";
 import {
   joinVoiceRoom,
   type VoiceParticipant,
@@ -441,17 +442,20 @@ export function VoiceRoom({
                   />
                 </label>
                 {screenStream && (
-                  <select
+                  <Select
+                    id="screen-quality"
+                    className="voice-screen-quality"
                     aria-label="Qualidade da transmissão"
                     value={quality}
                     onChange={(event) =>
                       void changeQuality(event.target.value as typeof quality)
                     }
-                  >
-                    <option value="low">Economia</option>
-                    <option value="balanced">Equilibrada</option>
-                    <option value="high">Alta qualidade</option>
-                  </select>
+                    options={[
+                      { value: "low", label: "Economia" },
+                      { value: "balanced", label: "Equilibrada" },
+                      { value: "high", label: "Alta qualidade" },
+                    ]}
+                  />
                 )}
                 {screenStream && (
                   <button

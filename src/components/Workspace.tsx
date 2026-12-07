@@ -16,6 +16,9 @@ import {
 } from "lucide-react";
 import { BRAND_SYMBOL } from "../utils/assets";
 import { Avatar } from "./Avatar";
+import { Button } from "./ui/Button";
+import { Field } from "./ui/Field";
+import { Input } from "./ui/Input";
 import { ChannelSidebar } from "./ChannelSidebar";
 import { ChatView } from "./ChatView";
 import { MemberSidebar } from "./MemberSidebar";
@@ -591,15 +594,27 @@ export function Workspace({
                   void openInviteInput();
                 }}
               >
-                <input
-                  aria-label="Link ou código do convite"
-                  value={inviteInput}
-                  onChange={(event) => setInviteInput(event.target.value)}
-                  placeholder="Cole um link de convite"
-                />
-                <button className="button-secondary" type="submit">
-                  <MessageSquarePlus size={16} /> Entrar
-                </button>
+                <Field
+                  id="invite-code"
+                  className="invite-join-field"
+                  label="Link ou código do convite"
+                >
+                  <Input
+                    id="invite-code"
+                    value={inviteInput}
+                    onChange={(event) => setInviteInput(event.target.value)}
+                    placeholder="Cole um link de convite"
+                    autoComplete="off"
+                  />
+                </Field>
+                <Button
+                  variant="secondary"
+                  className="invite-join-submit"
+                  type="submit"
+                  leading={<MessageSquarePlus size={16} />}
+                >
+                  Entrar
+                </Button>
               </form>
             </div>
             <div className="privacy-footnote">

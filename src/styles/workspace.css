@@ -1550,167 +1550,6 @@
   clip-path: inset(50%);
 }
 /* Dialogs and transient feedback */
-.dialog-shade {
-  position: fixed;
-  z-index: 50;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  overflow: auto;
-  padding: 18px;
-  background: #080a0ec7;
-  backdrop-filter: blur(7px);
-  animation: fade-in 0.14s ease-out;
-}
-.dialog-card {
-  position: relative;
-  width: min(100%, 470px);
-  max-height: min(92dvh, 800px);
-  overflow: auto;
-  padding: 27px;
-  border: 1px solid var(--border);
-  border-radius: 17px;
-  background: var(--surface-2);
-  box-shadow: 0 25px 100px #0009;
-  animation: dialog-in 0.18s var(--ease);
-}
-.dialog-wide {
-  width: min(100%, 600px);
-}
-.dialog-close {
-  position: absolute;
-  top: 12px;
-  right: 12px;
-  display: grid;
-  place-items: center;
-  width: 31px;
-  height: 31px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--surface-3);
-  color: var(--text-muted);
-  cursor: pointer;
-}
-.dialog-close:hover {
-  color: var(--text);
-}
-.dialog-eyebrow {
-  color: var(--lime);
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: 0.15em;
-}
-.dialog-card h2 {
-  margin: 9px 40px 6px 0;
-  font: 700 22px var(--font-display);
-  letter-spacing: -0.045em;
-}
-.dialog-description {
-  margin: 0 0 18px;
-  color: var(--muted);
-  font-size: 10px;
-  line-height: 1.6;
-}
-.dialog-form {
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
-  margin-top: 15px;
-}
-.dialog-form label small {
-  color: var(--subtle);
-  font-size: 9px;
-  font-weight: 400;
-}
-.dialog-form textarea {
-  min-height: 80px;
-  padding: 10px 12px;
-  resize: vertical;
-}
-.dialog-form select {
-  padding: 0 11px;
-}
-.dialog-primary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  margin-top: 3px;
-  padding: 0 12px;
-  border-radius: 9px;
-  background: var(--lime);
-  color: #171912;
-  font-size: 10px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: filter 0.13s;
-}
-.dialog-primary:hover:not(:disabled) {
-  filter: brightness(1.06);
-}
-.dialog-primary span {
-  flex: 1;
-  text-align: left;
-}
-.dialog-primary:disabled {
-  background: var(--accent);
-  color: var(--text-soft);
-}
-.dialog-danger {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  margin-top: 18px;
-  padding: 8px 2px;
-  border: 0;
-  background: transparent;
-  color: var(--danger);
-  font-size: 9px;
-  cursor: pointer;
-}
-.dialog-danger:hover {
-  text-decoration: underline;
-}
-.dialog-error {
-  margin: 0;
-  color: var(--danger);
-  font-size: 9px;
-}
-.avatar-upload-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.profile-avatar-preview {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 54px;
-  height: 54px;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 17px;
-  background: var(--surface-3);
-  color: var(--lime);
-  font: 700 16px var(--font-display);
-}
-.avatar-upload-row > span:last-child {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 5px;
-}
-.avatar-upload-row input {
-  min-height: auto;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-size: 9px;
-}
-.avatar-upload-row small {
-  color: var(--subtle);
-  font-size: 8px;
-}
 .invite-url-box {
   overflow-wrap: anywhere;
   margin: 15px 0;
@@ -1722,16 +1561,6 @@
   font:
     9px/1.5 ui-monospace,
     monospace;
-}
-.invite-security {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--subtle);
-  font-size: 9px;
-}
-.invite-security svg {
-  color: var(--green);
 }
 .dialog-wait {
   display: flex;
@@ -2088,13 +1917,6 @@
     height: 100%;
     background: #080a0dbb;
     backdrop-filter: blur(3px);
-  }
-  .dialog-shade {
-    padding: 12px;
-  }
-  .dialog-card {
-    width: min(100%, 480px);
-    padding: 23px 18px;
   }
   .invite-join-form {
     flex-direction: column;
