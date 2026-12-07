@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
+import { Container, Section } from "../components/ui/Layout";
 import { BRAND_LOCKUP, BRAND_SYMBOL } from "../utils/assets";
 
 type AuthMode = "login" | "register";
@@ -355,7 +356,11 @@ export function LandingPage({
             <ArrowDown size={14} />
           </a>
         </section>
-        <section className="landing-section feature-section" id="recursos">
+        <Section
+          className="landing-section feature-section"
+          id="recursos"
+          spacing={9}
+        >
           <div className="section-heading">
             <Badge tone="accent">Feito para boas conversas</Badge>
             <h2>
@@ -388,88 +393,97 @@ export function LandingPage({
               ),
             )}
           </div>
-        </section>
+        </Section>
         <section className="screen-showcase" id="transmissao">
-          <div className="screen-showcase-copy">
-            <Badge tone="success" icon={<MonitorUp size={13} />}>
-              Beta · transmissão P2P
-            </Badge>
-            <h2>
-              Mais do que mostrar.
-              <br />
-              <span>Compartilhe o momento.</span>
-            </h2>
-            <p>
-              Compartilhe uma janela ou a tela inteira com quem está na sala,
-              ajuste a qualidade e recupere o controle com um clique. O modo P2P
-              funciona melhor em salas pequenas; algumas redes exigem TURN.
-            </p>
-            <Button
-              variant="secondary"
-              onClick={() => start("register")}
-              trailing={<ArrowUpRight size={16} />}
+          <Container size="wide" gutter={0} className="screen-showcase-inner">
+            <div className="screen-showcase-copy">
+              <Badge tone="success" icon={<MonitorUp size={13} />}>
+                Beta · transmissão P2P
+              </Badge>
+              <h2>
+                Mais do que mostrar.
+                <br />
+                <span>Compartilhe o momento.</span>
+              </h2>
+              <p>
+                Compartilhe uma janela ou a tela inteira com quem está na sala,
+                ajuste a qualidade e recupere o controle com um clique. O modo
+                P2P funciona melhor em salas pequenas; algumas redes exigem
+                TURN.
+              </p>
+              <Button
+                variant="secondary"
+                onClick={() => start("register")}
+                trailing={<ArrowUpRight size={16} />}
+              >
+                Acompanhe a comunidade
+              </Button>
+            </div>
+            <div
+              className="screen-demo"
+              aria-label="Ilustração da experiência de compartilhamento de tela"
             >
-              Acompanhe a comunidade
-            </Button>
-          </div>
-          <div
-            className="screen-demo"
-            aria-label="Ilustração da experiência de compartilhamento de tela"
-          >
-            <div className="demo-window">
-              <div className="demo-toolbar">
-                <span />
-                <span />
-                <span />
-                <small>Vorelio · espaço de trabalho</small>
-                <i />
+              <div className="demo-window">
+                <div className="demo-toolbar">
+                  <span />
+                  <span />
+                  <span />
+                  <small>Vorelio · espaço de trabalho</small>
+                  <i />
+                </div>
+                <div className="demo-canvas">
+                  <div className="demo-surface-grid" />
+                  <div className="demo-canvas-tag">PRÉVIA ILUSTRATIVA</div>
+                  <div className="demo-orbit demo-orbit-one" />
+                  <div className="demo-orbit demo-orbit-two" />
+                  <div className="demo-object demo-object-one" />
+                  <div className="demo-object demo-object-two" />
+                  <div className="demo-cursor">
+                    <ArrowUpRight size={13} />
+                    <span>Marina</span>
+                  </div>
+                  <div className="demo-presence demo-presence-one">
+                    <span className="product-avatar product-avatar--mint">
+                      M
+                    </span>
+                    <b>Marina</b>
+                  </div>
+                  <div className="demo-presence demo-presence-two">
+                    <span className="product-avatar product-avatar--violet">
+                      L
+                    </span>
+                    <b>Lucas</b>
+                  </div>
+                </div>
+                <div className="demo-controls">
+                  <span className="demo-live">
+                    <i /> Prévia de experiência
+                  </span>
+                  <span className="demo-control-icons">
+                    <span aria-label="Tela cheia">
+                      <Maximize2 size={14} />
+                    </span>
+                    <span aria-label="Áudio">
+                      <Volume2 size={14} />
+                    </span>
+                    <span aria-label="Parar">
+                      <Square size={12} />
+                    </span>
+                  </span>
+                </div>
               </div>
-              <div className="demo-canvas">
-                <div className="demo-surface-grid" />
-                <div className="demo-canvas-tag">PRÉVIA ILUSTRATIVA</div>
-                <div className="demo-orbit demo-orbit-one" />
-                <div className="demo-orbit demo-orbit-two" />
-                <div className="demo-object demo-object-one" />
-                <div className="demo-object demo-object-two" />
-                <div className="demo-cursor">
-                  <ArrowUpRight size={13} />
-                  <span>Marina</span>
-                </div>
-                <div className="demo-presence demo-presence-one">
-                  <span className="product-avatar product-avatar--mint">M</span>
-                  <b>Marina</b>
-                </div>
-                <div className="demo-presence demo-presence-two">
-                  <span className="product-avatar product-avatar--violet">
-                    L
-                  </span>
-                  <b>Lucas</b>
-                </div>
-              </div>
-              <div className="demo-controls">
-                <span className="demo-live">
-                  <i /> Prévia de experiência
-                </span>
-                <span className="demo-control-icons">
-                  <span aria-label="Tela cheia">
-                    <Maximize2 size={14} />
-                  </span>
-                  <span aria-label="Áudio">
-                    <Volume2 size={14} />
-                  </span>
-                  <span aria-label="Parar">
-                    <Square size={12} />
-                  </span>
-                </span>
+              <div className="demo-footnote">
+                <ShieldCheck size={14} /> Privado por convite <span>·</span>{" "}
+                controles sempre visíveis para quem transmite
               </div>
             </div>
-            <div className="demo-footnote">
-              <ShieldCheck size={14} /> Privado por convite <span>·</span>{" "}
-              controles sempre visíveis para quem transmite
-            </div>
-          </div>
+          </Container>
         </section>
-        <section className="landing-section manifesto-section" id="sobre">
+        <Section
+          className="landing-section manifesto-section"
+          id="sobre"
+          spacing={9}
+        >
           <div className="manifesto-mark">
             <img src={BRAND_SYMBOL} alt="" />
           </div>
@@ -500,10 +514,11 @@ export function LandingPage({
               <span>acesso por convite</span>
             </div>
           </div>
-        </section>
-        <section
+        </Section>
+        <Section
           className="landing-section testimonial-section"
           aria-labelledby="testimonial-title"
+          spacing={9}
         >
           <div className="section-heading section-heading--compact">
             <Badge tone="neutral">Exemplos ilustrativos</Badge>
@@ -588,8 +603,8 @@ export function LandingPage({
               </div>
             </article>
           </div>
-        </section>
-        <section className="landing-section faq-section" id="faq">
+        </Section>
+        <Section className="landing-section faq-section" id="faq" spacing={9}>
           <div className="faq-heading">
             <Badge tone="accent">Perguntas frequentes</Badge>
             <h2>
@@ -610,7 +625,7 @@ export function LandingPage({
               </details>
             ))}
           </div>
-        </section>
+        </Section>
         <section className="final-cta">
           <div className="final-cta-glow" />
           <Badge tone="accent">Seu próximo espaço começa aqui</Badge>

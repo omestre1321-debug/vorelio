@@ -554,7 +554,7 @@ export function VoiceRoom({
                               (isSelf ? profile.avatarDataUrl : null)
                             }
                             name={participant.displayName}
-                            size="lg"
+                            size="xl"
                             presence={
                               isSelf ? profile.status : member?.profile?.status
                             }
@@ -637,7 +637,7 @@ export function VoiceRoom({
                           : null)
                       }
                       name={participant.displayName}
-                      size="sm"
+                      size="md"
                       presence={
                         participant.uid === userId
                           ? profile.status

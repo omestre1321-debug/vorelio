@@ -396,7 +396,13 @@ export function AuthPage({
             className="auth-google-button"
             onClick={() => void google()}
             disabled={busy || !configured}
-            leading={busy ? <span className="auth-spinner" /> : <span className="google-g">G</span>}
+            leading={
+              busy ? (
+                <span className="auth-spinner" />
+              ) : (
+                <span className="google-g">G</span>
+              )
+            }
           >
             {busy ? "Aguarde…" : "Continuar com Google"}
           </Button>

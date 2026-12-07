@@ -1,8 +1,42 @@
+.u-container {
+  width: min(100%, var(--container-width, 1200px));
+  margin-inline: auto;
+  padding-inline: var(--container-gutter, var(--space-7));
+}
+.u-container--narrow {
+  --container-width: 640px;
+}
+.u-container--content {
+  --container-width: 1200px;
+}
+.u-container--wide {
+  --container-width: 1280px;
+}
+.u-container--full {
+  --container-width: 100%;
+}
+.u-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--stack-gap, var(--space-4));
+}
+.u-stack--horizontal {
+  flex-direction: row;
+}
+.u-section {
+  padding-block: var(--section-space, var(--space-9));
+}
+@media (max-width: 760px) {
+  .u-container {
+    --container-gutter: var(--space-5);
+  }
+}
+
 .ui-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: var(--space-2);
   min-width: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
@@ -28,16 +62,16 @@
 }
 .ui-button--sm {
   min-height: 36px;
-  padding: 0 12px;
+  padding: 0 var(--space-3);
   font-size: 12px;
 }
 .ui-button--md {
   min-height: 44px;
-  padding: 0 16px;
+  padding: 0 var(--space-4);
 }
 .ui-button--lg {
   min-height: 52px;
-  padding: 0 20px;
+  padding: 0 var(--space-4);
   font-size: 15px;
 }
 .ui-button--primary {
@@ -85,7 +119,7 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
+  gap: var(--space-1);
 }
 .ui-field__control {
   position: relative;
@@ -95,7 +129,7 @@
 .ui-field__input {
   width: 100%;
   height: 56px;
-  padding: 19px 14px 7px;
+  padding: var(--space-4) var(--space-3) var(--space-2);
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   outline: 0;
@@ -152,7 +186,7 @@
 }
 .ui-field__message,
 .ui-field__hint {
-  padding-left: 2px;
+  padding-left: var(--space-1);
   color: var(--text-muted);
   font-size: 12px;
   line-height: 1.45;
@@ -169,11 +203,11 @@
 .ui-badge {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-1);
   width: max-content;
   max-width: 100%;
   min-height: 24px;
-  padding: 0 9px;
+  padding: 0 var(--space-2);
   border: 1px solid var(--border);
   border-radius: 999px;
   background: var(--surface-2);

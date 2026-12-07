@@ -159,7 +159,12 @@ export function ChannelSidebar(props: Props) {
           title={canManageServer ? "Configurações do servidor" : server.name}
         >
           {server.iconDataUrl ? (
-            <Avatar path={server.iconDataUrl} name={server.name} size="sm" />
+            <Avatar
+              path={server.iconDataUrl}
+              name={server.name}
+              size="md"
+              shape="rounded"
+            />
           ) : (
             server.name.slice(0, 1).toUpperCase()
           )}
@@ -318,7 +323,7 @@ export function ChannelSidebar(props: Props) {
           <Avatar
             path={profile?.avatarDataUrl}
             name={profile?.displayName ?? "Seu perfil"}
-            size="sm"
+            size="lg"
             presence={profile?.status}
           />
           <span>

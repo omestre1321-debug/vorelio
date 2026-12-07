@@ -8,7 +8,11 @@ import {
   Plus,
   Users,
 } from "lucide-react";
-import { prepareAvatar, prepareServerIcon } from "../services/media";
+import {
+  prepareAvatar,
+  prepareServerIcon,
+  type ImageCrop,
+} from "../services/media";
 import type {
   Category,
   Channel,
@@ -22,6 +26,7 @@ import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Input } from "./ui/Input";
 import { Modal } from "./ui/Modal";
+import { Stack } from "./ui/Layout";
 import { Select } from "./ui/Select";
 import { Textarea } from "./ui/Textarea";
 
@@ -35,11 +40,11 @@ function ModalHeading({
   description: string;
 }) {
   return (
-    <header className="modal-header">
+    <Stack as="header" className="modal-header" gap={2}>
       <span className="modal-eyebrow">{eyebrow}</span>
       <h2 className="modal-title">{title}</h2>
       <p className="modal-description">{description}</p>
-    </header>
+    </Stack>
   );
 }
 
@@ -74,10 +79,10 @@ export function ServerDialog({
   const [error, setError] = useState("");
   const [nameError, setNameError] = useState("");
 
-  async function uploadIcon(file: File) {
+  async function uploadIcon(file: File, crop: ImageCrop) {
     setUploading(true);
     try {
-      const icon = await prepareServerIcon(file);
+      const icon = await prepareServerIcon(file, crop);
       setIconDataUrl(icon);
       return icon;
     } finally {
@@ -130,7 +135,7 @@ export function ServerDialog({
         }
       />
       <form
-        className="modal-form"
+        className="modal-form u-stack"
         onSubmit={(event) => void submit(event)}
         noValidate
       >
@@ -281,7 +286,7 @@ export function ChannelDialog({
         description="Um assunto, um lugar próprio para continuar."
       />
       <form
-        className="modal-form"
+        className="modal-form u-stack"
         onSubmit={(event) => void submit(event)}
         noValidate
       >
@@ -404,7 +409,7 @@ export function CategoryDialog({
         description="Agrupe os canais para manter a conversa simples."
       />
       <form
-        className="modal-form"
+        className="modal-form u-stack"
         onSubmit={(event) => void submit(event)}
         noValidate
       >
@@ -494,10 +499,10 @@ export function ProfileDialog({
   const [error, setError] = useState("");
   const [nameError, setNameError] = useState("");
 
-  async function uploadAvatar(file: File) {
+  async function uploadAvatar(file: File, crop: ImageCrop) {
     setUploading(true);
     try {
-      const avatar = await prepareAvatar(file);
+      const avatar = await prepareAvatar(file, crop);
       setAvatarDataUrl(avatar);
       return avatar;
     } finally {
@@ -543,7 +548,7 @@ export function ProfileDialog({
         description="Mostre para sua comunidade como você quer aparecer."
       />
       <form
-        className="modal-form"
+        className="modal-form u-stack"
         onSubmit={(event) => void submit(event)}
         noValidate
       >

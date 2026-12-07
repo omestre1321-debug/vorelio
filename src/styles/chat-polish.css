@@ -1,5 +1,5 @@
 .message-compact {
-  margin-top: 3px;
+  margin-top: var(--space-1);
 }
 .message-compact > .message-avatar-spacer {
   display: block;
@@ -36,7 +36,7 @@
   color: var(--warning) !important;
 }
 .member-role-tag {
-  padding: 2px 5px;
+  padding: var(--space-1) var(--space-1);
   border-radius: 5px;
   font-size: 7px;
   font-weight: 700;
@@ -81,8 +81,8 @@
   bottom: calc(100% + 10px);
   display: grid;
   grid-template-columns: repeat(4, 36px);
-  gap: 3px;
-  padding: 7px;
+  gap: var(--space-1);
+  padding: var(--space-2);
   border: 1px solid var(--border);
   border-radius: 13px;
   background: var(--surface-1);
@@ -121,7 +121,7 @@
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  gap: 24px;
+  gap: var(--space-5);
   min-height: 100dvh;
   background:
     radial-gradient(
@@ -135,7 +135,7 @@
 .boot-brand {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-2);
   color: var(--text);
   font: 700 16px var(--font-display);
 }
@@ -147,7 +147,7 @@
 .boot-skeleton {
   display: grid;
   width: min(270px, 72vw);
-  gap: 8px;
+  gap: var(--space-2);
 }
 .boot-skeleton i,
 .skeleton-channel-bar,
@@ -196,15 +196,15 @@
   align-items: flex-start;
   flex: 1;
   flex-direction: column;
-  gap: 23px;
+  gap: var(--space-5);
   width: min(100%, 800px);
   margin: auto;
-  padding: clamp(28px, 7vw, 78px);
+  padding: var(--space-7);
 }
 .skeleton-channel-bar {
   width: 100%;
   height: 57px;
-  margin-bottom: 18px;
+  margin-bottom: var(--space-4);
   border-radius: 12px;
 }
 .skeleton-message {
@@ -266,7 +266,7 @@ html[data-theme="light"] .workspace-inline-alert {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     height: calc(58px + env(safe-area-inset-bottom));
-    padding: 5px 8px env(safe-area-inset-bottom);
+    padding: var(--space-1) var(--space-2) env(safe-area-inset-bottom);
     border-top: 1px solid var(--border);
     background: color-mix(in srgb, var(--surface-1) 92%, transparent);
     box-shadow: 0 -8px 24px rgb(2 8 18 / 12%);
@@ -277,7 +277,7 @@ html[data-theme="light"] .workspace-inline-alert {
     align-items: center;
     justify-content: center;
     flex-direction: column;
-    gap: 3px;
+    gap: var(--space-1);
     border: 0;
     border-radius: 9px;
     background: transparent;

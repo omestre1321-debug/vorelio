@@ -32,52 +32,134 @@ select {
   place-items: center;
   flex: none;
   overflow: hidden;
-  border: 1px solid #ffffff16;
-  border-radius: 12px;
+  aspect-ratio: 1 / 1;
+  border: 1px solid rgb(var(--accent-rgb) / 12%);
+  border-radius: 50%;
   background: var(--surface-3);
   color: var(--accent-strong);
   font: 700 10px var(--font-display);
 }
+.avatar--rounded {
+  border-radius: var(--radius-md);
+}
 .avatar-sm {
-  width: 32px;
-  height: 32px;
-  border-radius: 10px;
+  width: 24px;
+  height: 24px;
+  font-size: 9px;
 }
 .avatar-md {
-  width: 37px;
-  height: 37px;
-  border-radius: 13px;
+  width: 32px;
+  height: 32px;
+  font-size: 11px;
 }
 .avatar-lg {
-  width: 52px;
-  height: 52px;
-  border-radius: 17px;
+  width: 40px;
+  height: 40px;
+  font-size: 14px;
 }
-.avatar > img {
+.avatar-xl {
+  width: 80px;
+  height: 80px;
+  font-size: 24px;
+}
+.avatar-xxl {
+  width: 128px;
+  height: 128px;
+  font-size: 30px;
+}
+.avatar-hue-0 {
+  background: rgb(var(--accent-rgb) / 12%);
+  color: var(--accent-strong);
+}
+.avatar-hue-1 {
+  background: rgb(var(--secondary-rgb) / 12%);
+  color: var(--secondary);
+}
+.avatar-hue-2 {
+  background: rgb(var(--success-rgb) / 12%);
+  color: var(--success);
+}
+.avatar-hue-3 {
+  background: rgb(var(--warning-rgb) / 12%);
+  color: var(--warning);
+}
+.avatar-image {
+  position: absolute;
+  inset: 0;
+  display: block;
   width: 100%;
   height: 100%;
+  aspect-ratio: 1 / 1;
   object-fit: cover;
+  opacity: 0;
+  transition: opacity var(--duration-fast);
 }
-.avatar > span {
+.avatar-image--ready {
+  opacity: 1;
+}
+.avatar-initials {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 100%;
   height: 100%;
 }
+.avatar-skeleton {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    100deg,
+    var(--surface-2),
+    var(--surface-3),
+    var(--surface-2)
+  );
+  background-size: 220% 100%;
+  animation: avatar-shimmer 1.4s ease-in-out infinite;
+}
+.avatar-resolution-dot {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  z-index: 2;
+  width: 8px;
+  height: 8px;
+  border: 1px solid var(--surface-1);
+  border-radius: 50%;
+  background: var(--warning);
+}
+@keyframes avatar-shimmer {
+  to {
+    background-position: -220% 0;
+  }
+}
 .presence {
   position: absolute;
-  right: -1px;
-  bottom: -1px;
-  width: 10px;
-  height: 10px;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  width: 9px;
+  height: 9px;
   border: 2px solid var(--surface-1);
   border-radius: 50%;
   background: var(--text-muted);
 }
-.avatar-lg .presence,
 .avatar-md .presence {
+  width: 10px;
+  height: 10px;
+}
+.avatar-lg .presence {
   width: 11px;
   height: 11px;
+}
+.avatar-xl .presence {
+  width: 14px;
+  height: 14px;
+}
+.avatar-xxl .presence {
+  width: 16px;
+  height: 16px;
 }
 .presence-online {
   background: var(--green);
@@ -118,11 +200,11 @@ button:disabled {
 .eyebrow {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   color: var(--lime);
   font-size: 10px;
   font-weight: 700;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.1em;
 }
 .eyebrow i {
   width: 7px;

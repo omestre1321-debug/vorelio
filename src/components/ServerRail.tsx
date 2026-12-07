@@ -38,7 +38,12 @@ export function ServerRail({
           onClick={() => onSelect(server)}
         >
           {server.iconDataUrl ? (
-            <Avatar path={server.iconDataUrl} name={server.name} size="sm" />
+            <Avatar
+              path={server.iconDataUrl}
+              name={server.name}
+              size="md"
+              shape="rounded"
+            />
           ) : (
             <span className={`server-tile-letter hue-${index % 5}`}>
               {server.name.slice(0, 1).toUpperCase()}

@@ -1,5 +1,134 @@
-import type{Presence}from'../types/models';
-function initials(name:string){return name.trim().split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()||'V';}
-export function Avatar({path,name,size='md',presence,showPresence=false}:{path:string|null|undefined;name:string;size?:'sm'|'md'|'lg';presence?:Presence|'offline';showPresence?:boolean}){
-  return <span className={`avatar avatar-${size}`} aria-label={name} title={name}>{path?<img src={path} alt=""/>:<span>{initials(name)}</span>}{showPresence&&<i className={`presence presence-${presence??'offline'}`}/>}</span>;
+import { useEffect, useState } from "react";
+import type { Presence } from "../types/models";
+
+export type AvatarSize = "sm" | "md" | "lg" | "xl" | "xxl";
+export type AvatarShape = "circle" | "rounded";
+
+function initials(name: string) {
+  return (
+    name
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((part) => part[0])
+      .join("")
+      .toLocaleUpperCase("pt-BR") || "V"
+  );
+}
+
+function colorIndex(name: string) {
+  let hash = 0;
+  for (const character of name)
+    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return hash % 4;
+}
+
+export function Avatar({
+  path,
+  name,
+  size = "md",
+  shape = "circle",
+  presence,
+  showPresence = false,
+  className = "",
+}: {
+  path: string | null | undefined;
+  name: string;
+  size?: AvatarSize;
+  shape?: AvatarShape;
+  presence?: Presence | "offline";
+  showPresence?: boolean;
+  className?: string;
+}) {
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [lowResolution, setLowResolution] = useState(false);
+  const [naturalSide, setNaturalSide] = useState(0);
+  useEffect(() => {
+    setLoaded(false);
+    setFailed(false);
+    setLowResolution(false);
+    setNaturalSide(0);
+  }, [path]);
+
+  const showImage = Boolean(path) && !failed;
+  const displayPixels: Record<AvatarSize, number> = {
+    sm: 24,
+    md: 32,
+    lg: 40,
+    xl: 80,
+    xxl: 128,
+  };
+  const ratio =
+    typeof window === "undefined"
+      ? 1
+      : Math.max(1, window.devicePixelRatio || 1);
+  const naturalCssSide = naturalSide
+    ? naturalSide / ratio
+    : displayPixels[size];
+  const imageCssSide = Math.min(displayPixels[size], naturalCssSide);
+  const imageStyle =
+    lowResolution && loaded
+      ? {
+          width: imageCssSide,
+          height: imageCssSide,
+          top: "50%",
+          left: "50%",
+          right: "auto",
+          bottom: "auto",
+          transform: "translate(-50%, -50%)",
+        }
+      : undefined;
+  return (
+    <span
+      className={`avatar avatar-${size} avatar--${shape} avatar-hue-${colorIndex(name)} ${className}`.trim()}
+      role="img"
+      aria-label={name}
+      title={lowResolution ? `${name} · foto antiga em baixa resolução` : name}
+    >
+      {showImage ? (
+        <>
+          {!loaded && <span className="avatar-skeleton" aria-hidden="true" />}
+          <img
+            src={path ?? undefined}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onLoad={(event) => {
+              const image = event.currentTarget;
+              const shortestSide = Math.min(
+                image.naturalWidth,
+                image.naturalHeight,
+              );
+              setNaturalSide(shortestSide);
+              setLowResolution(
+                shortestSide < 256 ||
+                  shortestSide < displayPixels[size] * ratio,
+              );
+              setLoaded(true);
+            }}
+            onError={() => {
+              setFailed(true);
+              setLoaded(false);
+            }}
+            className={
+              loaded ? "avatar-image avatar-image--ready" : "avatar-image"
+            }
+            style={imageStyle}
+          />
+          {lowResolution && (
+            <span className="avatar-resolution-dot" aria-hidden="true" />
+          )}
+        </>
+      ) : (
+        <span className="avatar-initials">{initials(name)}</span>
+      )}
+      {showPresence && (
+        <i
+          className={`presence presence-${presence ?? "offline"}`}
+          aria-hidden="true"
+        />
+      )}
+    </span>
+  );
 }

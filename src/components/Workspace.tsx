@@ -489,7 +489,7 @@ export function Workspace({
               <Avatar
                 path={profile.avatarDataUrl}
                 name={profile.displayName}
-                size="sm"
+                size="lg"
                 presence={profile.status}
               />
               <span>
