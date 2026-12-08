@@ -15,6 +15,7 @@ import { Avatar } from "./Avatar";
 import type {
   Channel,
   Category,
+  LivePresence,
   Role,
   Server,
   ServerMember,
@@ -29,6 +30,7 @@ interface Props {
   members: ServerMember[];
   activeChannelId: string;
   profile: ServerMember["profile"];
+  currentPresence: LivePresence;
   onSelectChannel: (channel: Channel) => void;
   onSelectServer: (server: Server) => void;
   onCreateServer: () => void;
@@ -59,6 +61,7 @@ export function ChannelSidebar(props: Props) {
     channels,
     activeChannelId,
     profile,
+    currentPresence,
   } = props;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<string | null>(null);
@@ -162,7 +165,8 @@ export function ChannelSidebar(props: Props) {
             <Avatar
               path={server.iconDataUrl}
               name={server.name}
-              size="md"
+              seed={server.id}
+              size="compact"
               shape="rounded"
             />
           ) : (
@@ -197,7 +201,7 @@ export function ChannelSidebar(props: Props) {
             onClick={() => props.onSelectServer(item)}
           >
             {item.iconDataUrl ? (
-              <Avatar path={item.iconDataUrl} name={item.name} size="sm" />
+              <Avatar path={item.iconDataUrl} name={item.name} seed={item.id} size="sm" />
             ) : (
               item.name.slice(0, 1)
             )}
@@ -323,8 +327,9 @@ export function ChannelSidebar(props: Props) {
           <Avatar
             path={profile?.avatarDataUrl}
             name={profile?.displayName ?? "Seu perfil"}
-            size="lg"
-            presence={profile?.status}
+            seed={profile?.uid}
+            size="md"
+            presence={currentPresence}
           />
           <span>
             <b>{profile?.displayName ?? "Seu perfil"}</b>

@@ -9,6 +9,7 @@ import type { ImageCrop } from "../../services/media";
 interface Props {
   id: string;
   name: string;
+  seed?: string;
   value: string | null;
   onUpload: (file: File, crop: ImageCrop) => Promise<string>;
   shape?: "circle" | "rounded";
@@ -20,6 +21,7 @@ const DEFAULT_CROP: ImageCrop = { x: 0, y: 0, zoom: 1 };
 export function AvatarUpload({
   id,
   name,
+  seed,
   value,
   onUpload,
   shape = "circle",
@@ -135,7 +137,8 @@ export function AvatarUpload({
         <Avatar
           path={shownImage}
           name={name}
-          size="xl"
+          seed={seed}
+          size="lg"
           shape={shape}
           className="avatar-upload__image"
         />
@@ -180,7 +183,7 @@ export function AvatarUpload({
           aria-label="Ajustar enquadramento da foto"
         >
           <div className="avatar-crop-editor__preview">
-            <Avatar path={cropPreview} name={name} size="xxl" shape={shape} />
+            <Avatar path={cropPreview} name={name} seed={seed} size="xl" shape={shape} />
             <small>Prévia 1:1 · 256 px</small>
           </div>
           <div className="avatar-crop-editor__controls">

@@ -148,6 +148,7 @@ export function ServerDialog({
             <AvatarUpload
               id="server-icon"
               name={name || server.name}
+              seed={server.id}
               value={iconDataUrl}
               shape="rounded"
               size="md"
@@ -560,6 +561,7 @@ export function ProfileDialog({
           <AvatarUpload
             id="profile-avatar"
             name={name}
+            seed={profile.uid}
             value={avatarDataUrl}
             onUpload={uploadAvatar}
           />

@@ -52,6 +52,7 @@ import type {
   Category,
   Channel,
   ChannelType,
+  LivePresence,
   Presence,
   Server,
   UserProfile,
@@ -74,6 +75,7 @@ export function Workspace({
   onUpdateProfile,
   onLogout,
   profileError,
+  livePresence,
   theme,
   onToggleTheme,
 }: {
@@ -87,6 +89,7 @@ export function Workspace({
   }) => Promise<void>;
   onLogout: () => void;
   profileError: string;
+  livePresence: LivePresence;
   theme: "dark" | "light";
   onToggleTheme: () => void;
 }) {
@@ -122,11 +125,14 @@ export function Workspace({
     loading: workspaceLoading,
     error: workspaceError,
   } = useServerData(activeServer?.id);
+  const visibleChannels = useMemo(() => {
+    const role = activeServer?.role ?? "member";
+    return channels.filter((channel) => channel.permissions?.[role]?.canView !== false);
+  }, [channels, activeServer?.role]);
   const activeChannel =
-    channels.find((channel) => channel.id === activeChannelId) ?? null;
-  const onlineCount = members.filter(
-    (member) =>
-      member.presence === "online" && member.profile?.status !== "invisible",
+    visibleChannels.find((channel) => channel.id === activeChannelId) ?? null;
+  const onlineCount = members.filter((member) =>
+    member.presence === "online" || member.presence === "idle" || member.presence === "dnd",
   ).length;
   const orderedChannels = useMemo(
     () => [...channels].sort((a, b) => a.position - b.position),
@@ -146,15 +152,15 @@ export function Workspace({
       return;
     }
     if (
-      channels.length &&
-      !channels.some((channel) => channel.id === activeChannelId)
+      visibleChannels.length &&
+      !visibleChannels.some((channel) => channel.id === activeChannelId)
     ) {
       setActiveChannelId(
-        channels.find((channel) => channel.type === "text")?.id ??
-          channels[0].id,
+        visibleChannels.find((channel) => channel.type === "text")?.id ??
+          visibleChannels[0].id,
       );
     }
-  }, [activeServerId, channels, activeChannelId]);
+  }, [activeServerId, visibleChannels, activeChannelId]);
   useEffect(() => {
     const value = new URLSearchParams(location.search).get("invite");
     if (!value) return;
@@ -435,10 +441,11 @@ export function Workspace({
           servers={servers}
           role={activeServer.role ?? "member"}
           categories={categories}
-          channels={channels}
+          channels={visibleChannels}
           members={members}
           activeChannelId={activeChannelId}
           profile={profile}
+          currentPresence={livePresence}
           onSelectChannel={(channel) => {
             setActiveChannelId(channel.id);
             setMobileChannelsOpen(false);
@@ -489,8 +496,9 @@ export function Workspace({
               <Avatar
                 path={profile.avatarDataUrl}
                 name={profile.displayName}
-                size="lg"
-                presence={profile.status}
+                seed={profile.uid}
+                size="md"
+                presence={livePresence}
               />
               <span>
                 <b>{profile.displayName}</b>
@@ -559,6 +567,7 @@ export function Workspace({
             channel={activeChannel}
             userId={userId}
             profile={profile}
+            currentPresence={livePresence}
             members={members}
           />
         ) : activeServer ? (

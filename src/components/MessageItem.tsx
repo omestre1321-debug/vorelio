@@ -162,6 +162,7 @@ export function MessageItem({
         <Avatar
           path={author?.avatarDataUrl}
           name={author?.displayName ?? "Pessoa"}
+          seed={message.authorId}
           size="md"
         />
       )}

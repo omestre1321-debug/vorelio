@@ -26,7 +26,7 @@ import {
   type VoiceParticipant,
   type VoiceRoomSession,
 } from "../services/voice";
-import type { Channel, ServerMember, UserProfile } from "../types/models";
+import type { Channel, LivePresence, ServerMember, UserProfile } from "../types/models";
 
 function RemoteMedia({
   stream,
@@ -125,12 +125,14 @@ export function VoiceRoom({
   channel,
   userId,
   profile,
+  currentPresence,
   members,
 }: {
   serverId: string;
   channel: Channel;
   userId: string;
   profile: UserProfile;
+  currentPresence: LivePresence;
   members: ServerMember[];
 }) {
   const stage = channel.type === "stage";
@@ -554,9 +556,10 @@ export function VoiceRoom({
                               (isSelf ? profile.avatarDataUrl : null)
                             }
                             name={participant.displayName}
-                            size="xl"
+                            seed={participant.uid}
+                            size="lg"
                             presence={
-                              isSelf ? profile.status : member?.profile?.status
+                              isSelf ? currentPresence : member?.presence
                             }
                           />
                         )}
@@ -637,11 +640,12 @@ export function VoiceRoom({
                           : null)
                       }
                       name={participant.displayName}
+                      seed={participant.uid}
                       size="md"
                       presence={
                         participant.uid === userId
-                          ? profile.status
-                          : member?.profile?.status
+                          ? currentPresence
+                          : member?.presence
                       }
                     />
                     <span>

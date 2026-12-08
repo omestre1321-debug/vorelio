@@ -709,6 +709,7 @@ export function ChatView({
                   <Avatar
                     path={member.profile?.avatarDataUrl}
                     name={member.profile?.displayName ?? "Membro"}
+                    seed={member.uid}
                     size="sm"
                   />
                   <span>{member.profile?.displayName}</span>

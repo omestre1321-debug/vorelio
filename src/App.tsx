@@ -43,7 +43,7 @@ export default function App() {
   }, [theme]);
   const toggleTheme = () =>
     setTheme((current) => (current === "dark" ? "light" : "dark"));
-  usePresence(user?.uid, profile?.status);
+  const livePresence = usePresence(user?.uid, profile?.status);
   async function updateProfile(changes: {
     displayName?: string;
     avatarDataUrl?: string | null;
@@ -111,6 +111,7 @@ export default function App() {
         onUpdateProfile={updateProfile}
         onLogout={() => void signOut()}
         profileError={profileError}
+        livePresence={livePresence}
         theme={theme}
         onToggleTheme={toggleTheme}
       />

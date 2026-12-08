@@ -41,6 +41,7 @@ export function ServerRail({
             <Avatar
               path={server.iconDataUrl}
               name={server.name}
+              seed={server.id}
               size="md"
               shape="rounded"
             />

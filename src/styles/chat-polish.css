@@ -3,13 +3,13 @@
 }
 .message-compact > .message-avatar-spacer {
   display: block;
-  width: 37px;
+  width: 40px;
   min-height: 1px;
 }
 .message-compact .message-meta {
   position: absolute;
   top: 0;
-  left: -49px;
+  left: -52px;
   display: flex;
   justify-content: flex-end;
   width: 42px;
@@ -305,10 +305,10 @@ html[data-theme="light"] .workspace-inline-alert {
     height: 100dvh;
   }
   .message-compact > .message-avatar-spacer {
-    width: 32px;
+    width: 40px;
   }
   .message-compact .message-meta {
-    left: -42px;
+    left: -48px;
   }
   .emoji-picker {
     right: 39px;

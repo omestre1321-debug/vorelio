@@ -6,7 +6,7 @@
       "$uid": {
         ".read": "auth != null",
         ".write": "auth != null && auth.uid === $uid",
-        ".validate": "newData.hasChildren(['state', 'lastChanged']) && (newData.child('state').val() === 'online' || newData.child('state').val() === 'offline') && newData.child('lastChanged').isNumber()"
+        ".validate": "newData.hasChildren(['state', 'lastChanged']) && (newData.child('state').val() === 'online' || newData.child('state').val() === 'idle' || newData.child('state').val() === 'dnd' || newData.child('state').val() === 'invisible' || newData.child('state').val() === 'offline') && newData.child('lastChanged').isNumber()"
       }
     },
     "voiceRooms": {

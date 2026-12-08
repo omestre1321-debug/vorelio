@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Presence } from "../types/models";
 
-export type AvatarSize = "sm" | "md" | "lg" | "xl" | "xxl";
+export type AvatarSize = "sm" | "compact" | "md" | "lg" | "xl";
 export type AvatarShape = "circle" | "rounded";
 
 function initials(name: string) {
@@ -20,12 +20,13 @@ function colorIndex(name: string) {
   let hash = 0;
   for (const character of name)
     hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
-  return hash % 4;
+  return hash % 6;
 }
 
 export function Avatar({
   path,
   name,
+  seed,
   size = "md",
   shape = "circle",
   presence,
@@ -34,6 +35,7 @@ export function Avatar({
 }: {
   path: string | null | undefined;
   name: string;
+  seed?: string;
   size?: AvatarSize;
   shape?: AvatarShape;
   presence?: Presence | "offline";
@@ -54,10 +56,10 @@ export function Avatar({
   const showImage = Boolean(path) && !failed;
   const displayPixels: Record<AvatarSize, number> = {
     sm: 24,
-    md: 32,
-    lg: 40,
-    xl: 80,
-    xxl: 128,
+    compact: 32,
+    md: 40,
+    lg: 80,
+    xl: 128,
   };
   const ratio =
     typeof window === "undefined"
@@ -81,7 +83,7 @@ export function Avatar({
       : undefined;
   return (
     <span
-      className={`avatar avatar-${size} avatar--${shape} avatar-hue-${colorIndex(name)} ${className}`.trim()}
+      className={`avatar avatar-${size} avatar--${shape} avatar-hue-${colorIndex(seed || name)} ${className}`.trim()}
       role="img"
       aria-label={name}
       title={lowResolution ? `${name} · foto antiga em baixa resolução` : name}

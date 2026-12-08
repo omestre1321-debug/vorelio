@@ -159,7 +159,9 @@ service cloud.firestore {
       }
 
       match /channels/{channelId} {
-        allow read: if isMember(serverId) && channelAllows(serverId, channelId, 'canView');
+        // Members may read channel metadata so Firestore can evaluate an unfiltered channels query.
+        // Message reads/writes remain guarded by canViewChannel/canSendChannel below.
+        allow read: if isMember(serverId);
         allow create: if canManageChannels(serverId)
           && request.resource.data.keys().hasOnly(['name', 'type', 'categoryId', 'position', 'permissions', 'createdAt'])
           && request.resource.data.name is string
