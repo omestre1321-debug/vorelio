@@ -16,7 +16,7 @@ import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { TextField } from "../components/ui/TextField";
 import { login, loginWithGoogle, register } from "../services/auth";
-import { BRAND_LOCKUP, BRAND_SYMBOL } from "../utils/assets";
+import { BrandLockup, BrandSymbol } from "../components/Brand";
 
 type AuthMode = "login" | "register";
 function friendlyAuthError(error: unknown) {
@@ -181,7 +181,7 @@ export function AuthPage({
           </button>
         </header>
         <div className="auth-v2__brand">
-          <img src={BRAND_SYMBOL} alt="" />
+          <BrandSymbol size={34} />
           <span>Vorelio</span>
         </div>
         <div className="auth-v2__story">
@@ -213,7 +213,7 @@ export function AuthPage({
           <div className="auth-art-orbit auth-art-orbit--one" />
           <div className="auth-art-orbit auth-art-orbit--two" />
           <div className="auth-art-core">
-            <img src={BRAND_SYMBOL} alt="" />
+            <BrandSymbol size={60} />
           </div>
           <div className="auth-art-spark auth-art-spark--one" />
           <div className="auth-art-spark auth-art-spark--two" />
@@ -228,7 +228,7 @@ export function AuthPage({
       <section className="auth-v2__content">
         <div className="auth-v2__content-inner">
           <div className="auth-v2__mobile-brand">
-            <img src={BRAND_LOCKUP} alt="Vorelio" />
+            <BrandLockup />
             <button
               className="theme-toggle"
               onClick={onToggleTheme}

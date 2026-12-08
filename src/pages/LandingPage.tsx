@@ -25,7 +25,7 @@ import {
 import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Container, Section } from "../components/ui/Layout";
-import { BRAND_LOCKUP, BRAND_SYMBOL } from "../utils/assets";
+import { BrandLockup, BrandSymbol } from "../components/Brand";
 
 type AuthMode = "login" | "register";
 const features = [
@@ -102,7 +102,7 @@ export function LandingPage({
       <header className="landing-nav-wrap">
         <nav className="landing-nav" aria-label="Navegação principal">
           <a className="landing-brand" href="#top" aria-label="Vorelio, início">
-            <img src={BRAND_LOCKUP} alt="Vorelio" />
+            <BrandLockup />
           </a>
           <div
             className={`landing-links ${menuOpen ? "landing-links--open" : ""}`}
@@ -225,7 +225,7 @@ export function LandingPage({
               </div>
               <div className="product-layout">
                 <div className="product-rail">
-                  <img src={BRAND_SYMBOL} alt="" />
+                  <BrandSymbol size={30} />
                   <span className="product-rail-active">AN</span>
                   <span>+ </span>
                   <b />
@@ -485,7 +485,7 @@ export function LandingPage({
           spacing={9}
         >
           <div className="manifesto-mark">
-            <img src={BRAND_SYMBOL} alt="" />
+            <BrandSymbol size={48} />
           </div>
           <div>
             <Badge tone="success">Nosso jeito de estar junto</Badge>
@@ -659,7 +659,7 @@ export function LandingPage({
       <footer className="landing-footer">
         <div className="footer-brand">
           <a className="landing-brand" href="#top">
-            <img src={BRAND_LOCKUP} alt="Vorelio" />
+            <BrandLockup />
           </a>
           <p>Um espaço para estar junto — do seu jeito.</p>
         </div>

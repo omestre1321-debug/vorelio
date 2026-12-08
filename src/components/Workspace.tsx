@@ -14,7 +14,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { BRAND_SYMBOL } from "../utils/assets";
+import { BrandSymbol } from "./Brand";
 import { Avatar } from "./Avatar";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
@@ -472,7 +472,7 @@ export function Workspace({
       ) : (
         <aside className="channel-sidebar empty-sidebar">
           <div className="sidebar-brand-row">
-            <img src={BRAND_SYMBOL} alt="" />
+            <BrandSymbol size={35} />
             <span>
               <b>Vorelio</b>
               <small>Seu espaço de encontro</small>
@@ -520,7 +520,7 @@ export function Workspace({
           >
             <ChevronDown size={18} />
           </button>
-          <img src={BRAND_SYMBOL} alt="" />
+          <BrandSymbol size={28} />
           <b>{activeServer?.name ?? "Vorelio"}</b>
           <span />
           <button
@@ -577,7 +577,7 @@ export function Workspace({
         ) : (
           <div className="no-server-view">
             <div className="no-server-logo">
-              <img src={BRAND_SYMBOL} alt="Vorelio" />
+              <BrandSymbol size={53} decorative={false} />
             </div>
             <span className="eyebrow">SUA COMUNIDADE, MAIS PERTO</span>
             <h1>

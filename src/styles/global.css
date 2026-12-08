@@ -26,6 +26,16 @@ select {
   font: inherit;
   color: inherit;
 }
+.brand-symbol {
+  display: block;
+  flex: none;
+}
+.brand-lockup-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
 .avatar {
   position: relative;
   display: grid;

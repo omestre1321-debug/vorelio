@@ -1,5 +1,5 @@
 import { Moon, Plus, Settings2, Sun } from "lucide-react";
-import { BRAND_SYMBOL } from "../utils/assets";
+import { BrandSymbol } from "./Brand";
 import { Avatar } from "./Avatar";
 import type { Server } from "../types/models";
 export function ServerRail({
@@ -26,7 +26,7 @@ export function ServerRail({
         aria-label="Vorelio"
         onClick={onSettings}
       >
-        <img src={BRAND_SYMBOL} alt="" />
+        <BrandSymbol size={40} />
       </button>
       <div className="rail-rule" />
       {servers.map((server, index) => (

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BRAND_SYMBOL } from "./utils/assets";
+import { BrandSymbol } from "./components/Brand";
 import { CircleHelp } from "lucide-react";
 import { AuthPage } from "./pages/AuthPage";
 import { LandingPage } from "./pages/LandingPage";
@@ -75,7 +75,7 @@ export default function App() {
     return (
       <main className="boot-screen" role="status" aria-live="polite">
         <div className="boot-brand">
-          <img src={BRAND_SYMBOL} alt="" />
+          <BrandSymbol size={36} />
           <span>Vorelio</span>
         </div>
         <div className="boot-skeleton">

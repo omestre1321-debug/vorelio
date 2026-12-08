@@ -64,7 +64,7 @@
   font: 800 18px var(--font-display);
   letter-spacing: -0.02em;
 }
-.auth-v2__brand img {
+.auth-v2__brand .brand-symbol {
   width: 34px;
   height: 34px;
   border-radius: 11px;
@@ -159,7 +159,7 @@
     var(--shadow);
   transform: rotate(-9deg);
 }
-.auth-art-core img {
+.auth-art-core .brand-symbol {
   width: 60px;
   height: 60px;
 }
@@ -426,7 +426,7 @@
     justify-content: space-between;
     margin: 0 0 var(--space-7);
   }
-  .auth-v2__mobile-brand img {
+  .auth-v2__mobile-brand .brand-lockup-svg {
     width: 148px;
     height: auto;
   }

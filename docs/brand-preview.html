@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vorelio — prévia da identidade</title>
+  <style>
+    :root { color-scheme: dark; font: 14px Inter, system-ui, sans-serif; background: #0c1320; color: #f3f6fc; }
+    body { max-width: 960px; margin: 0 auto; padding: 32px; }
+    h1,h2,p { margin: 0; }
+    h1 { font-size: 32px; letter-spacing: -.02em; }
+    .intro { margin-top: 12px; color: #b2bed0; line-height: 1.6; }
+    .grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 16px; margin-top: 32px; }
+    article { padding: 24px; border: 1px solid #2b3b51; border-radius: 16px; background: #121d2c; }
+    article p { margin-top: 12px; color: #b2bed0; line-height: 1.6; }
+    .chosen { border-color: #9b8cff; box-shadow: 0 0 0 3px #9b8cff22; }
+    .sizes { display: flex; align-items: center; gap: 16px; margin-top: 24px; }
+    .sizes img { object-fit: contain; }
+    .light { margin-top: 32px; padding: 24px; border-radius: 16px; background: #f4f7fb; color: #17243a; }
+    .lockups { display: flex; align-items: center; gap: 24px; flex-wrap: wrap; margin-top: 16px; }
+    .lockups img { width: 168px; height: 48px; object-fit: contain; }
+    @media(max-width:640px) { body { padding: 16px; } .grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <h1>Vorelio — símbolo e escala</h1>
+  <p class="intro">Três direções em SVG puro. A opção A foi escolhida por ser uma leitura clara do V e manter a forma robusta em 16 px.</p>
+  <div class="grid">
+    <article class="chosen"><h2>A · V de encontro (escolhida)</h2><p>Duas hastes robustas convergem em um vértice arredondado: pessoas encontrando um ponto em comum.</p><div class="sizes"><img src="../public/brand/directions/direction-a-v-meeting.svg" width="16" height="16" alt="A em 16 px"><img src="../public/brand/directions/direction-a-v-meeting.svg" width="32" height="32" alt="A em 32 px"><img src="../public/brand/directions/direction-a-v-meeting.svg" width="64" height="64" alt="A em 64 px"></div></article>
+    <article><h2>B · Conversa + tela</h2><p>Balão com play integrado. É literal e funcional, mas menos singular em tamanhos pequenos.</p><div class="sizes"><img src="../public/brand/directions/direction-b-chat-screen.svg" width="16" height="16" alt="B em 16 px"><img src="../public/brand/directions/direction-b-chat-screen.svg" width="32" height="32" alt="B em 32 px"><img src="../public/brand/directions/direction-b-chat-screen.svg" width="64" height="64" alt="B em 64 px"></div></article>
+    <article><h2>C · Arcos conectados</h2><p>Dois arcos se encontram e formam um V, sugerindo conexão e movimento.</p><div class="sizes"><img src="../public/brand/directions/direction-c-connected-arcs.svg" width="16" height="16" alt="C em 16 px"><img src="../public/brand/directions/direction-c-connected-arcs.svg" width="32" height="32" alt="C em 32 px"><img src="../public/brand/directions/direction-c-connected-arcs.svg" width="64" height="64" alt="C em 64 px"></div></article>
+  </div>
+  <section class="light"><h2>A · em fundo claro</h2><div class="lockups"><img src="../public/brand-symbol.svg" alt="Símbolo Vorelio"><img src="../public/brand-lockup-light.svg" alt="Vorelio horizontal em fundo claro"><img src="../public/app-icon.svg" alt="Ícone do app"></div></section>
+  <section><h2>Favicon · escala de pixels</h2><div class="sizes"><img src="../public/favicon.svg" width="16" height="16" alt="Favicon 16 px"><img src="../public/favicon.svg" width="32" height="32" alt="Favicon 32 px"><img src="../public/favicon.svg" width="64" height="64" alt="Favicon 64 px"></div></section>
+  <div class="lockups"><img src="../public/brand-symbol-mono-white.svg" alt="Símbolo branco"><img src="../public/brand-symbol-mono-black.svg" alt="Símbolo preto"><img src="../public/brand-lockup-mono-white.svg" alt="Logo horizontal branco"><img src="../public/brand-lockup-mono-black.svg" alt="Logo horizontal preto"></div>
+</body>
+</html>
