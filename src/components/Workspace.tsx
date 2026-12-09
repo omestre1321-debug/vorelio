@@ -272,7 +272,7 @@ export function Workspace({
     iconDataUrl?: string | null;
   }) {
     if (dialog === "create-server" || !activeServer) {
-      const id = await createServer(userId, values.name, values.description);
+      const id = await createServer(userId, values.name, values.description, values.iconDataUrl ?? null);
       pendingServerRouteId.current = id;
       navigate({ type: "server", serverId: id, channelId: "" });
       setToast("Seu espaço já pode receber a comunidade.");

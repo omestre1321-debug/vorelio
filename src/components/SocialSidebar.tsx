@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, LogOut, MessageCircle, Plus, RotateCcw, UserPlus, UsersRound } from "lucide-react";
-import { Avatar } from "./Avatar";
 import { AvatarWithStatus } from "./AvatarWithStatus";
+import { ServerIcon } from "./ServerIcon";
 import { subscribePresence } from "../hooks/usePresence";
 import { BrandSymbol } from "./Brand";
 import { PublicIdCopy } from "./ui/PublicIdCopy";
@@ -96,7 +96,7 @@ export function SocialSidebar({
     <aside className="channel-sidebar social-sidebar">
       <div className="mobile-server-picker" aria-label="Servidores">
         {servers.map((server) => <button key={server.id} title={server.name} aria-label={`Abrir servidor ${server.name}`} onClick={() => onSelectServer(server)}>
-          {server.iconDataUrl ? <Avatar path={server.iconDataUrl} name={server.name} seed={server.id} size="compact" shape="rounded" /> : server.name.slice(0, 1).toUpperCase()}
+          <ServerIcon iconDataUrl={server.iconDataUrl} name={server.name} seed={server.id} size="md" />
         </button>)}
         <button className="mobile-server-add" onClick={onCreateServer} aria-label="Criar servidor"><Plus size={16} /></button>
       </div>

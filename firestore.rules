@@ -6,6 +6,11 @@ service cloud.firestore {
     function validPublicId(value) {
       return value is string && value.matches('^[A-HJ-KM-NP-Z2-9]{8}$');
     }
+    function validInlineImageData(value, maxLength) {
+      return value == null || (value is string && value.size() <= maxLength
+        && (value.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')
+          || value.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')));
+    }
     function userPath(userId) { return /databases/$(database)/documents/users/$(userId); }
     function userIdPath(publicId) { return /databases/$(database)/documents/userIds/$(publicId); }
     function friendPath(userId, friendUid) { return /databases/$(database)/documents/users/$(userId)/friends/$(friendUid); }
@@ -110,7 +115,7 @@ service cloud.firestore {
         && request.resource.data.displayName.size() <= 32
         && validPublicId(request.resource.data.publicId)
         && request.resource.data.status in ['online', 'idle', 'dnd', 'invisible']
-        && (request.resource.data.avatarDataUrl == null || (request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 140000 && request.resource.data.avatarDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')))
+        && validInlineImageData(request.resource.data.avatarDataUrl, 140000)
         && request.resource.data.get('customStatus', '') is string
         && request.resource.data.get('customStatus', '').size() <= 64
         && existsAfter(userIdPath(request.resource.data.publicId))
@@ -121,7 +126,7 @@ service cloud.firestore {
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 32
         && request.resource.data.status in ['online', 'idle', 'dnd', 'invisible']
-        && (request.resource.data.avatarDataUrl == null || (request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 140000 && request.resource.data.avatarDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')))
+        && validInlineImageData(request.resource.data.avatarDataUrl, 140000)
         && request.resource.data.get('customStatus', '') is string
         && request.resource.data.get('customStatus', '').size() <= 64
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicId'])
@@ -306,7 +311,7 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 64
         && request.resource.data.description is string
         && request.resource.data.description.size() <= 220
-        && request.resource.data.iconDataUrl == null
+        && validInlineImageData(request.resource.data.iconDataUrl, 180000)
         && getAfter(memberPath(serverId, uid())).data.role == 'owner';
       allow update: if canManage(serverId)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'description', 'iconDataUrl', 'updatedAt'])
@@ -316,7 +321,7 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 64
         && request.resource.data.description is string
         && request.resource.data.description.size() <= 220
-        && (request.resource.data.iconDataUrl == null || (request.resource.data.iconDataUrl is string && request.resource.data.iconDataUrl.size() <= 180000 && request.resource.data.iconDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')));
+        && validInlineImageData(request.resource.data.iconDataUrl, 180000);
       allow delete: if signedIn() && resource.data.ownerId == uid();
 
       match /members/{userId} {
@@ -524,12 +529,13 @@ service cloud.firestore {
         allow get: if signedIn();
         allow list: if canManage(serverId);
         allow create: if canModerate(serverId)
-          && request.resource.data.keys().hasOnly(['serverId', 'serverName', 'serverDescription', 'createdBy', 'createdAt', 'expiresAt', 'maxUses', 'useCount'])
+          && request.resource.data.keys().hasOnly(['serverId', 'serverName', 'serverDescription', 'serverIconDataUrl', 'createdBy', 'createdAt', 'expiresAt', 'maxUses', 'useCount'])
           && request.resource.data.serverId == serverId
           && request.resource.data.serverName is string
           && request.resource.data.serverName.size() >= 2
           && request.resource.data.serverName.size() <= 64
           && request.resource.data.serverDescription is string
+          && validInlineImageData(request.resource.data.serverIconDataUrl, 180000)
           && request.resource.data.createdBy == uid()
           && request.resource.data.createdAt == request.time
           && request.resource.data.expiresAt > request.time

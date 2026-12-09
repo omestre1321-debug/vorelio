@@ -119,6 +119,7 @@
   color: var(--text);
   transform: translateY(-1px);
 }
+.server-tile:hover:not(.server-tile-active) { transform: none; }
 .server-tile-active {
   border-color: rgb(var(--accent-rgb) / 28%);
   border-radius: 12px;

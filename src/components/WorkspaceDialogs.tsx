@@ -6,13 +6,7 @@ import {
   LoaderCircle,
   LockKeyhole,
   Plus,
-  Users,
 } from "lucide-react";
-import {
-  prepareAvatar,
-  prepareServerIcon,
-  type ImageCrop,
-} from "../services/media";
 import type {
   Category,
   Channel,
@@ -22,6 +16,7 @@ import type {
   UserProfile,
 } from "../types/models";
 import { AvatarUpload } from "./ui/AvatarUpload";
+import { ServerIcon } from "./ServerIcon";
 import { PublicIdCopy } from "./ui/PublicIdCopy";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
@@ -80,15 +75,10 @@ export function ServerDialog({
   const [error, setError] = useState("");
   const [nameError, setNameError] = useState("");
 
-  async function uploadIcon(file: File, crop: ImageCrop) {
+  async function uploadIcon(dataUrl: string) {
     setUploading(true);
-    try {
-      const icon = await prepareServerIcon(file, crop);
-      setIconDataUrl(icon);
-      return icon;
-    } finally {
-      setUploading(false);
-    }
+    try { setIconDataUrl(dataUrl); }
+    finally { setUploading(false); }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -105,7 +95,7 @@ export function ServerDialog({
       await onSubmit({
         name: cleanName,
         description: description.trim(),
-        ...(server ? { iconDataUrl } : {}),
+        iconDataUrl,
       });
       onClose();
     } catch (issue) {
@@ -144,7 +134,7 @@ export function ServerDialog({
           <Field
             id="server-icon"
             label="Ícone do servidor"
-            help="Imagem WebP otimizada, até 120 KB no Firestore."
+            help="Imagem quadrada otimizada, até 120 KB no Firestore."
           >
             <AvatarUpload
               id="server-icon"
@@ -153,6 +143,7 @@ export function ServerDialog({
               value={iconDataUrl}
               shape="rounded"
               size="md"
+              maxBytes={120 * 1024}
               onUpload={uploadIcon}
             />
           </Field>
@@ -501,15 +492,10 @@ export function ProfileDialog({
   const [error, setError] = useState("");
   const [nameError, setNameError] = useState("");
 
-  async function uploadAvatar(file: File, crop: ImageCrop) {
+  async function uploadAvatar(dataUrl: string) {
     setUploading(true);
-    try {
-      const avatar = await prepareAvatar(file, crop);
-      setAvatarDataUrl(avatar);
-      return avatar;
-    } finally {
-      setUploading(false);
-    }
+    try { setAvatarDataUrl(dataUrl); }
+    finally { setUploading(false); }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -557,7 +543,7 @@ export function ProfileDialog({
         <Field
           id="profile-avatar"
           label="Foto de perfil"
-          help="WebP otimizado, até 90 KB."
+          help="Imagem otimizada, até 90 KB."
         >
           <AvatarUpload
             id="profile-avatar"
@@ -696,6 +682,7 @@ export function InviteJoinDialog({
     serverId: string;
     serverName: string;
     description: string;
+    serverIconDataUrl: string | null;
     useCount: number;
     maxUses: number;
   } | null;
@@ -721,7 +708,7 @@ export function InviteJoinDialog({
       {invite && (
         <div className="invite-summary">
           <span className="invite-summary-mark">
-            <Users size={18} />
+            <ServerIcon iconDataUrl={invite.serverIconDataUrl} name={invite.serverName} seed={invite.serverId} size="md" />
           </span>
           <span>
             <b>{invite.serverName}</b>

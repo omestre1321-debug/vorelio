@@ -13,8 +13,8 @@ import {
   Settings2,
   Users,
 } from "lucide-react";
-import { Avatar } from "./Avatar";
 import { AvatarWithStatus } from "./AvatarWithStatus";
+import { ServerIcon } from "./ServerIcon";
 import { PublicIdCopy } from "./ui/PublicIdCopy";
 import { subscribeVoiceRoomParticipants, type VoiceParticipant } from "../services/voice";
 import { isChannelItemActive, isServerRailActive, type WorkspaceView } from "../utils/workspaceView";
@@ -152,17 +152,7 @@ export function ChannelSidebar(props: Props) {
           onClick={canManageServer ? props.onEditServer : undefined}
           title={canManageServer ? "Configurações do servidor" : server.name}
         >
-          {server.iconDataUrl ? (
-            <Avatar
-              path={server.iconDataUrl}
-              name={server.name}
-              seed={server.id}
-              size="compact"
-              shape="rounded"
-            />
-          ) : (
-            server.name.slice(0, 1).toUpperCase()
-          )}
+          <ServerIcon iconDataUrl={server.iconDataUrl} name={server.name} seed={server.id} size="md" />
         </button>
         <button
           className="server-title-button"
@@ -192,11 +182,7 @@ export function ChannelSidebar(props: Props) {
             aria-label={`Abrir ${item.name}`}
             onClick={() => props.onSelectServer(item)}
           >
-            {item.iconDataUrl ? (
-              <Avatar path={item.iconDataUrl} name={item.name} seed={item.id} size="sm" />
-            ) : (
-              item.name.slice(0, 1)
-            )}
+            <ServerIcon iconDataUrl={item.iconDataUrl} name={item.name} seed={item.id} size="sm" />
           </button>
         ))}
         <button

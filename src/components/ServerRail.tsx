@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Moon, Plus, Settings2, Sun, UsersRound } from "lucide-react";
 import { BrandSymbol } from "./Brand";
-import { Avatar } from "./Avatar";
+import { ServerIcon } from "./ServerIcon";
 import type { Server } from "../types/models";
 import { subscribeFriendRequests } from "../services/social";
 import { isHomeRailActive, isServerRailActive, type WorkspaceView } from "../utils/workspaceView";
@@ -54,7 +54,7 @@ export function ServerRail({
         {pendingCount > 0 && <span>{pendingCount > 9 ? "9+" : pendingCount}</span>}
         <i />
       </button>
-      {servers.map((server, index) => (
+      {servers.map((server) => (
         <button
           key={server.id}
           className={`server-tile ${isServerRailActive(view, server.id) ? "server-tile-active" : ""}`}
@@ -63,19 +63,7 @@ export function ServerRail({
           aria-label={`Abrir servidor ${server.name}`}
           onClick={() => onSelect(server)}
         >
-          {server.iconDataUrl ? (
-            <Avatar
-              path={server.iconDataUrl}
-              name={server.name}
-              seed={server.id}
-              size="md"
-              shape="rounded"
-            />
-          ) : (
-            <span className={`server-tile-letter hue-${index % 5}`}>
-              {server.name.slice(0, 1).toUpperCase()}
-            </span>
-          )}
+          <ServerIcon iconDataUrl={server.iconDataUrl} name={server.name} seed={server.id} size="lg" />
           <i />{" "}
         </button>
       ))}
