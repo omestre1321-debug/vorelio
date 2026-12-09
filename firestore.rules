@@ -307,9 +307,10 @@ service cloud.firestore {
         || (resource.data.members is list
           && resource.data.members.hasAny([uid()])
           && !hasBlockBetween(resource.data.members[0], resource.data.members[1])));
+      // Listing stays scoped to participants; blockUser removes the conversation, and
+      // message reads/writes continue to reject blocked pairs below.
       allow list: if signedIn() && resource.data.members is list
-        && resource.data.members.hasAny([uid()])
-        && !hasBlockBetween(resource.data.members[0], resource.data.members[1]);
+        && resource.data.members.hasAny([uid()]);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['members', 'createdAt', 'updatedAt', 'lastMessage', 'lastMessageAt', 'lastSenderId', 'unreadCounts'])
         && validConversationMembers(conversationId, request.resource.data.members)

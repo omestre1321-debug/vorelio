@@ -1,8 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { Presence } from "../types/models";
 
 export type AvatarSize = "sm" | "compact" | "md" | "lg" | "xl";
 export type AvatarShape = "circle" | "rounded";
+
+type AvatarImageState = {
+  path: string;
+  failed: boolean;
+  naturalSide: number;
+};
 
 function initials(name: string) {
   return (
@@ -63,18 +69,7 @@ export function Avatar({
   showPresence?: boolean;
   className?: string;
 }) {
-  const [loaded, setLoaded] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [lowResolution, setLowResolution] = useState(false);
-  const [naturalSide, setNaturalSide] = useState(0);
-  useEffect(() => {
-    setLoaded(false);
-    setFailed(false);
-    setLowResolution(false);
-    setNaturalSide(0);
-  }, [path]);
-
-  const showImage = Boolean(path) && !failed;
+  const [imageState, setImageState] = useState<AvatarImageState | null>(null);
   const displayPixels: Record<AvatarSize, number> = {
     sm: 24,
     compact: 32,
@@ -82,26 +77,29 @@ export function Avatar({
     lg: 80,
     xl: 128,
   };
-  const ratio =
-    typeof window === "undefined"
-      ? 1
-      : Math.max(1, window.devicePixelRatio || 1);
-  const naturalCssSide = naturalSide
-    ? naturalSide / ratio
-    : displayPixels[size];
+  const sourceState = path && imageState?.path === path ? imageState : null;
+  const failed = sourceState?.failed ?? false;
+  const showImage = Boolean(path) && !failed;
+  const loaded = Boolean(sourceState && !sourceState.failed);
+  const naturalSide = loaded ? sourceState?.naturalSide ?? 0 : 0;
+  const ratio = typeof window === "undefined" ? 1 : Math.max(1, window.devicePixelRatio || 1);
+  const lowResolution = Boolean(
+    loaded && naturalSide &&
+      (naturalSide < 256 || naturalSide < displayPixels[size] * ratio),
+  );
+  const naturalCssSide = naturalSide ? naturalSide / ratio : displayPixels[size];
   const imageCssSide = Math.min(displayPixels[size], naturalCssSide);
-  const imageStyle =
-    lowResolution && loaded
-      ? {
-          width: imageCssSide,
-          height: imageCssSide,
-          top: "50%",
-          left: "50%",
-          right: "auto",
-          bottom: "auto",
-          transform: "translate(-50%, -50%)",
-        }
-      : undefined;
+  const imageStyle = lowResolution
+    ? {
+        width: imageCssSide,
+        height: imageCssSide,
+        top: "50%",
+        left: "50%",
+        right: "auto",
+        bottom: "auto",
+        transform: "translate(-50%, -50%)",
+      }
+    : undefined;
   return (
     <span
       className={`avatar avatar-${size} avatar--${shape} avatar-hue-${colorIndex(seed || name)} ${className}`.trim()}
@@ -113,36 +111,26 @@ export function Avatar({
         <>
           {!loaded && <span className="avatar-skeleton" aria-hidden="true" />}
           <img
+            key={path}
             src={path ?? undefined}
             alt=""
             loading="lazy"
             decoding="async"
             onLoad={(event) => {
-              const image = event.currentTarget;
+              if (!path) return;
               const shortestSide = Math.min(
-                image.naturalWidth,
-                image.naturalHeight,
+                event.currentTarget.naturalWidth,
+                event.currentTarget.naturalHeight,
               );
-              setNaturalSide(shortestSide);
-              setLowResolution(
-                shortestSide < 256 ||
-                  shortestSide < displayPixels[size] * ratio,
-              );
-              setLoaded(true);
+              setImageState({ path, failed: false, naturalSide: shortestSide });
             }}
             onError={() => {
               logAvatarFailure(name, path);
-              setFailed(true);
-              setLoaded(false);
+              if (path) setImageState({ path, failed: true, naturalSide: 0 });
             }}
-            className={
-              loaded ? "avatar-image avatar-image--ready" : "avatar-image"
-            }
+            className={loaded ? "avatar-image avatar-image--ready" : "avatar-image"}
             style={imageStyle}
           />
-          {lowResolution && (
-            <span className="avatar-resolution-dot" aria-hidden="true" />
-          )}
         </>
       ) : (
         <span className="avatar-initials">{initials(name)}</span>
