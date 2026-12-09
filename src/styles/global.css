@@ -193,6 +193,29 @@ select {
 .presence-offline {
   background: var(--text-muted);
 }
+.avatar-with-status {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  line-height: 0;
+}
+.status-dot {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 4;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--status-dot-ring, var(--surface-1));
+  border-radius: 50%;
+  background: var(--text-muted);
+}
+.status-dot--online { background: var(--success); }
+.status-dot--idle { background: var(--warning); }
+.status-dot--dnd { background: var(--danger); }
+.status-dot--offline,
+.status-dot--invisible { background: var(--text-muted); }
+.avatar-sm ~ .status-dot { width: 10px; height: 10px; }
 button {
   border: 0;
 }

@@ -57,18 +57,22 @@
   cursor: pointer;
   transition: background 0.16s, color 0.16s, border-radius 0.16s;
 }
-.rail-social-button:hover,
+.rail-social-button:hover:not(.is-active) {
+  border-radius: 12px;
+  background: var(--surface-3);
+  color: var(--text);
+}
 .rail-social-button.is-active {
   border-radius: 12px;
-  border-color: rgb(var(--accent-rgb) / 38%);
+  border-color: rgb(var(--accent-rgb) / 28%);
   background: rgb(var(--accent-rgb) / 12%);
-  color: var(--accent-strong);
+  color: var(--text);
 }
 .rail-social-button > i {
   position: absolute;
   left: -16px;
-  width: 4px;
-  height: 18px;
+  width: 3px;
+  height: 60%;
   border-radius: 0 4px 4px 0;
   background: var(--accent);
   opacity: 0;
@@ -107,7 +111,7 @@
     background 0.16s,
     color 0.16s;
 }
-.server-tile:hover,
+.server-tile:hover:not(.server-tile-active),
 .server-add-button:hover,
 .rail-settings:hover {
   border-radius: 12px;
@@ -116,16 +120,16 @@
   transform: translateY(-1px);
 }
 .server-tile-active {
-  border-color: rgb(var(--accent-rgb) / 38%);
+  border-color: rgb(var(--accent-rgb) / 28%);
   border-radius: 12px;
-  background: rgb(var(--accent-rgb) / 8%);
-  color: var(--lime);
+  background: rgb(var(--accent-rgb) / 12%);
+  color: var(--text);
 }
 .server-tile > i {
   position: absolute;
   left: -16px;
-  width: 4px;
-  height: 18px;
+  width: 3px;
+  height: 60%;
   border-radius: 0 4px 4px 0;
   background: var(--lime);
   opacity: 0;
@@ -329,14 +333,14 @@
     background 0.14s,
     color 0.14s;
 }
-.channel-item:hover {
-  background: #ffffff07;
+.channel-item:hover:not(.channel-item-active) {
+  background: var(--surface-2);
   color: var(--text);
 }
 .channel-item-active {
-  border-color: rgb(var(--accent-rgb) / 13%);
-  background: rgb(var(--accent-rgb) / 5%);
-  color: var(--lime);
+  border-color: rgb(var(--accent-rgb) / 20%);
+  background: rgb(var(--accent-rgb) / 12%);
+  color: var(--text);
 }
 .channel-select {
   display: flex;
@@ -771,26 +775,23 @@
   min-height: 0;
   flex-direction: column;
   overflow: hidden;
-  padding: var(--space-4);
-  border-left: 1px solid #ffffff0a;
+  padding: 0;
+  border-left: 1px solid var(--border);
   background: var(--surface-1);
 }
 .member-sidebar-title {
-  position: sticky;
-  top: 0;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex: none;
-  min-height: 48px;
-  padding: 0 0 var(--space-3);
+  min-height: var(--space-7);
+  padding: 0 var(--space-4);
   border-bottom: 1px solid var(--border);
   background: var(--surface-1);
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
 }
 .member-sidebar-title b {
   display: flex;
@@ -810,8 +811,9 @@
 .member-groups {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  padding: var(--space-3) 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: var(--space-4);
   scrollbar-color: var(--border) transparent;
   scrollbar-width: thin;
 }
@@ -826,7 +828,7 @@
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
 }
 .member-group-heading svg {
   color: var(--secondary);
@@ -842,7 +844,7 @@
   align-items: center;
   gap: var(--space-3);
   width: 100%;
-  min-height: 48px;
+  min-height: var(--space-7);
   padding: var(--space-2) var(--space-3);
   border: 1px solid transparent;
   border-radius: 8px;
@@ -851,20 +853,19 @@
   cursor: pointer;
 }
 .member-row:hover {
-  background: rgb(var(--accent-rgb) / 7%);
-  border-color: rgb(var(--accent-rgb) / 12%);
+  background: var(--surface-2);
 }
 .member-row--offline {
   opacity: 0.56;
 }
 .member-row--offline:hover {
-  opacity: 0.78;
+  opacity: 0.6;
 }
 .member-row__copy {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: calc(var(--space-1) / 2);
 }
 .member-row b {
   overflow: hidden;
@@ -882,7 +883,7 @@
   color: var(--secondary) !important;
 }
 .member-name--moderator {
-  color: var(--warning) !important;
+  color: color-mix(in srgb, var(--text) 82%, var(--warning)) !important;
 }
 .member-row small {
   overflow: hidden;
@@ -947,8 +948,9 @@
 }
 .member-footer {
   flex: none;
-  padding: var(--space-3) 0 0;
-  border-top: 1px solid #ffffff0a;
+  margin: 0 var(--space-4);
+  padding: var(--space-3) 0 var(--space-4);
+  border-top: 1px solid var(--border);
 }
 .member-footer span {
   color: var(--text-muted);

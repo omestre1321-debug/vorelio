@@ -4,11 +4,11 @@ import { BrandSymbol } from "./Brand";
 import { Avatar } from "./Avatar";
 import type { Server } from "../types/models";
 import { subscribeFriendRequests } from "../services/social";
+import { isHomeRailActive, isServerRailActive, type WorkspaceView } from "../utils/workspaceView";
 export function ServerRail({
   servers,
-  activeId,
+  view,
   userId,
-  activeSection,
   onOpenSocial,
   onSelect,
   onCreate,
@@ -17,9 +17,8 @@ export function ServerRail({
   onToggleTheme,
 }: {
   servers: Server[];
-  activeId: string;
+  view: WorkspaceView;
   userId: string;
-  activeSection: "servers" | "social";
   onOpenSocial: () => void;
   onSelect: (server: Server) => void;
   onCreate: () => void;
@@ -40,7 +39,8 @@ export function ServerRail({
       </button>
       <div className="rail-rule" />
       <button
-        className={`rail-social-button ${activeSection === "social" ? "is-active" : ""}`}
+        className={`rail-social-button ${isHomeRailActive(view) ? "is-active" : ""}`}
+        aria-current={isHomeRailActive(view) ? "page" : undefined}
         onClick={onOpenSocial}
         aria-label={pendingCount ? `Amigos, ${pendingCount} pedidos pendentes` : "Amigos e mensagens"}
         title="Amigos e mensagens"
@@ -52,7 +52,8 @@ export function ServerRail({
       {servers.map((server, index) => (
         <button
           key={server.id}
-          className={`server-tile ${server.id === activeId ? "server-tile-active" : ""}`}
+          className={`server-tile ${isServerRailActive(view, server.id) ? "server-tile-active" : ""}`}
+          aria-current={isServerRailActive(view, server.id) ? "page" : undefined}
           title={server.name}
           aria-label={`Abrir servidor ${server.name}`}
           onClick={() => onSelect(server)}

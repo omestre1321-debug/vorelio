@@ -64,6 +64,7 @@ export function useServerData(serverId: string | undefined) {
   const [categories, setCategories] = useState<Category[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [members, setMembers] = useState<ServerMember[]>([]);
+  const [dataServerId, setDataServerId] = useState<string | undefined>(undefined);
   const [loading, setLoading] = useState(Boolean(serverId));
   const [error, setError] = useState("");
 
@@ -72,6 +73,7 @@ export function useServerData(serverId: string | undefined) {
       setCategories([]);
       setChannels([]);
       setMembers([]);
+      setDataServerId(undefined);
       setLoading(false);
       setError("");
       return;
@@ -79,6 +81,10 @@ export function useServerData(serverId: string | undefined) {
 
     const { db } = requireFirebase();
     setLoading(true);
+    setDataServerId(undefined);
+    setCategories([]);
+    setChannels([]);
+    setMembers([]);
     setError("");
     let firstCategories = false;
     let firstChannels = false;
@@ -99,6 +105,7 @@ export function useServerData(serverId: string | undefined) {
       if (active && firstCategories && firstChannels && firstMembers) {
         window.clearTimeout(timer);
         setError("");
+        setDataServerId(serverId);
         setLoading(false);
       }
     };
@@ -146,18 +153,33 @@ export function useServerData(serverId: string | undefined) {
       (snapshot) => {
         if (!active) return;
         memberDocs = snapshot.docs.map((item) => item.data() as ServerMember);
-        profileStops.forEach((stop) => stop());
-        presenceStops.forEach((stop) => stop());
-        profileStops.clear();
-        presenceStops.clear();
-        profileByUid.clear();
-        presenceByUid.clear();
+        const memberUids = memberDocs.map((member) => member.uid);
+        const desiredBatches = chunks(memberUids, PROFILE_BATCH_SIZE);
+        const desiredBatchKeys = new Set(desiredBatches.map((batch) => batch.join("|")));
+        const desiredMemberUids = new Set(memberUids);
 
-        for (const uidBatch of chunks(memberDocs.map((member) => member.uid), PROFILE_BATCH_SIZE)) {
+        for (const [key, stop] of profileStops) {
+          if (!desiredBatchKeys.has(key)) {
+            stop();
+            profileStops.delete(key);
+          }
+        }
+        for (const [uid, stop] of presenceStops) {
+          if (!desiredMemberUids.has(uid)) {
+            stop();
+            presenceStops.delete(uid);
+            presenceByUid.delete(uid);
+          }
+        }
+
+        for (const uidBatch of desiredBatches) {
           const batchKey = uidBatch.join("|");
+          if (profileStops.has(batchKey)) continue;
           const profilesQuery = query(collection(db, "users"), where(documentId(), "in", uidBatch));
           profileStops.set(batchKey, onSnapshot(profilesQuery, (profileSnapshot) => {
             if (!active) return;
+            const found = new Set(profileSnapshot.docs.map((userDoc) => userDoc.id));
+            for (const uid of uidBatch) if (!found.has(uid)) profileByUid.delete(uid);
             for (const userDoc of profileSnapshot.docs) {
               const data = userDoc.data();
               profileByUid.set(userDoc.id, {
@@ -175,6 +197,7 @@ export function useServerData(serverId: string | undefined) {
           }));
         }
         for (const member of memberDocs) {
+          if (presenceStops.has(member.uid)) continue;
           presenceStops.set(member.uid, subscribePresence(member.uid, (state) => {
             if (!active) return;
             presenceByUid.set(member.uid, state);
@@ -204,5 +227,5 @@ export function useServerData(serverId: string | undefined) {
     };
   }, [serverId]);
 
-  return { categories, channels, members, loading, error };
+  return { categories, channels, members, loading, error, dataServerId };
 }

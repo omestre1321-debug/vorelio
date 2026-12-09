@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Check, MessageCircle, Search, UserMinus, UserPlus, UserRoundX, X } from "lucide-react";
 import { Avatar } from "./Avatar";
+import { AvatarWithStatus } from "./AvatarWithStatus";
 import { Button } from "./ui/Button";
 import { Input } from "./ui/Input";
 import { subscribePresence } from "../hooks/usePresence";
@@ -260,7 +261,7 @@ function FriendRow({
 }) {
   return (
     <article className="friend-row">
-      <Avatar path={profile?.avatarDataUrl} name={profile?.displayName ?? "Pessoa"} seed={uid} size="md" presence={state} />
+      <AvatarWithStatus path={profile?.avatarDataUrl} name={profile?.displayName ?? "Pessoa"} seed={uid} size="md" presence={state ?? "offline"} ringColor="var(--bg)" />
       <div className="friend-row__identity"><b>{profile?.displayName ?? "Pessoa"}</b><span>{kind === "blocked" ? "Bloqueado" : `${presenceLabel(state)}${profile?.publicId ? ` · ID ${profile.publicId}` : ""}`}</span></div>
       <div className="friend-row__actions">
         {kind === "blocked" ? <button className="social-icon-button" disabled={busy} onClick={onUnblock} aria-label="Desbloquear pessoa"><Check size={17} /></button> : <>

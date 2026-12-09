@@ -14,6 +14,7 @@ import {
   ScreenShare,
   ShieldCheck,
   Signal,
+  Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -127,6 +128,7 @@ export function VoiceRoom({
   profile,
   currentPresence,
   members,
+  onOpenMembers,
 }: {
   serverId: string;
   channel: Channel;
@@ -134,6 +136,7 @@ export function VoiceRoom({
   profile: UserProfile;
   currentPresence: LivePresence;
   members: ServerMember[];
+  onOpenMembers: () => void;
 }) {
   const stage = channel.type === "stage";
   const [participants, setParticipants] = useState<VoiceParticipant[]>([]);
@@ -371,6 +374,7 @@ export function VoiceRoom({
           </div>
         </div>
         <div className="voice-room__header-meta">
+          <button className="members-open-button" aria-label="Mostrar membros" onClick={onOpenMembers}><Users size={16} /></button>
           <Badge
             tone={joined ? "success" : "neutral"}
             icon={<Radio size={13} />}

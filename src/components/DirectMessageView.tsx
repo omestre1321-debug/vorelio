@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowLeft, Check, FileText, Paperclip, Pencil, Reply, Send, ShieldBan, Trash2, X } from "lucide-react";
 import { Avatar } from "./Avatar";
+import { AvatarWithStatus } from "./AvatarWithStatus";
 import { Button } from "./ui/Button";
 import { prepareAttachment } from "../services/media";
 import {
@@ -149,7 +150,7 @@ export function DirectMessageView({
     <div className="dm-view">
       <header className="dm-header">
         <button className="dm-back" onClick={onBack} aria-label="Voltar para amigos"><ArrowLeft size={18} /></button>
-        <Avatar path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="sm" presence={presence} />
+        <AvatarWithStatus path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="sm" presence={presence} ringColor="var(--surface-1)" />
         <div className="dm-header__identity"><b>{other?.displayName ?? "Conversa direta"}</b><span>{presence === "online" ? "Online" : presence === "idle" ? "Ausente" : presence === "dnd" ? "Não perturbe" : "Mensagens privadas"}</span></div>
         <button className="social-icon-button" disabled={busy || !otherUid} onClick={() => void block()} aria-label="Bloquear pessoa" title="Bloquear"><ShieldBan size={17} /></button>
       </header>
@@ -158,7 +159,7 @@ export function DirectMessageView({
         {loading && <div className="friends-empty">Carregando mensagens…</div>}
         {!loading && messages.length === 0 && (
           <div className="dm-welcome">
-            <Avatar path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="lg" presence={presence} />
+            <AvatarWithStatus path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="lg" presence={presence} ringColor="var(--bg)" />
             <h2>{other?.displayName ?? "Sua conversa"}</h2>
             <p>Esta é uma conversa privada entre vocês. Envie a primeira mensagem.</p>
           </div>
@@ -170,7 +171,7 @@ export function DirectMessageView({
           const isSeen = own && message.id === messages[messages.length - 1]?.id && conversation?.lastSenderId === userId && (conversation.unreadCounts?.[otherUid] ?? 0) === 0;
           return (
             <article className={`dm-message ${own ? "dm-message--own" : ""}`} key={message.id}>
-              {!own && <Avatar path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="sm" />}
+              {!own && <AvatarWithStatus path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="sm" presence={presence} ringColor="var(--surface-1)" />}
               <div className="dm-message__body">
                 <div className="dm-message__meta"><b>{own ? "Você" : other?.displayName ?? "Pessoa"}</b><time>{timeLabel(message.createdAt)}</time>{message.updatedAt && <span>editada</span>}</div>
                 {quoted && <button className="dm-quote" onClick={() => document.getElementById(`dm-${quoted.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" })}><Reply size={13} />{quoted.content || "Anexo"}</button>}

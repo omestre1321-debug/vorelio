@@ -1,10 +1,12 @@
 import { useState } from "react";
 import { Check, Copy, Crown, MessageCircle, Shield, ShieldCheck, UserPlus, Users } from "lucide-react";
-import { Avatar } from "./Avatar";
+import { AvatarWithStatus } from "./AvatarWithStatus";
+import { addFriendByPublicId, socialErrorMessage } from "../services/social";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Modal } from "./ui/Modal";
 import type { LivePresence, Role, ServerMember } from "../types/models";
+import { groupMembersByRole } from "../utils/memberGroups";
 
 const roleTitles: Record<Role, string> = {
   owner: "Proprietário",
@@ -44,14 +46,18 @@ function presenceTone(presence: LivePresence | undefined) {
   }
 }
 
-function MemberProfileCard({ member, onClose }: { member: ServerMember; onClose: () => void }) {
+function MemberProfileCard({ member, currentUserId, onClose, onOpenConversation }: { member: ServerMember; currentUserId: string; onClose: () => void; onOpenConversation: (uid: string) => void }) {
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
   const profile = member.profile;
   if (!profile) return null;
+  const friendPublicId = profile.publicId;
+  const publicId = friendPublicId || member.uid;
   async function copyUid() {
     try {
-      await navigator.clipboard.writeText(member.uid);
+      await navigator.clipboard.writeText(publicId);
       setCopied(true);
       setCopyError("");
       window.setTimeout(() => setCopied(false), 1600);
@@ -59,11 +65,23 @@ function MemberProfileCard({ member, onClose }: { member: ServerMember; onClose:
       setCopyError("Não foi possível copiar o ID neste navegador.");
     }
   }
+  async function addFriend() {
+    if (!friendPublicId) { setCopyError("O ID público desta conta ainda está sendo preparado."); return; }
+    setBusy(true);
+    setCopyError("");
+    setNotice("");
+    try {
+      await addFriendByPublicId(currentUserId, friendPublicId);
+      setNotice("Pedido de amizade enviado.");
+    } catch (issue) {
+      setCopyError(socialErrorMessage(issue, "Não foi possível enviar o pedido."));
+    } finally { setBusy(false); }
+  }
   return (
     <Modal label={`Perfil de ${profile.displayName}`} onClose={onClose}>
       <div className="member-profile-card">
         <div className="member-profile-card__hero">
-          <Avatar path={profile.avatarDataUrl} name={profile.displayName} seed={member.uid} size="xl" presence={member.presence} showPresence />
+          <AvatarWithStatus path={profile.avatarDataUrl} name={profile.displayName} seed={member.uid} size="lg" presence={member.presence} ringColor="var(--surface-1)" />
           <h2>{profile.displayName}</h2>
           <div className="member-profile-card__badges">
             <Badge tone={presenceTone(member.presence)}>{presenceLabel(member.presence)}</Badge>
@@ -72,15 +90,15 @@ function MemberProfileCard({ member, onClose }: { member: ServerMember; onClose:
           {profile.customStatus && <p>{profile.customStatus}</p>}
         </div>
         <div className="member-profile-card__id">
-          <span><small>UID da conta</small><code>{member.uid}</code></span>
+          <span><small>{profile.publicId ? "ID público" : "UID da conta"}</small><code>{publicId}</code></span>
           <Button variant="ghost" size="sm" onClick={() => void copyUid()} leading={copied ? <Check size={15}/> : <Copy size={15}/>}>{copied ? "Copiado" : "Copiar ID"}</Button>
         </div>
         {copyError && <p className="member-profile-card__error" role="alert">{copyError}</p>}
+        {notice && <p className="member-profile-card__notice" role="status">{notice}</p>}
         <div className="member-profile-card__actions">
-          <Button variant="secondary" disabled title="Mensagens diretas ainda não foram conectadas" leading={<MessageCircle size={15}/>}>Enviar mensagem</Button>
-          <Button variant="ghost" disabled title="Sistema de amizades ainda não foi conectado" leading={<UserPlus size={15}/>}>Adicionar amigo</Button>
+          <Button variant="secondary" disabled={busy || member.uid === currentUserId} onClick={() => { onClose(); onOpenConversation(member.uid); }} leading={<MessageCircle size={15}/>}>Enviar mensagem</Button>
+          <Button variant="ghost" disabled={busy || member.uid === currentUserId || !profile.publicId} onClick={() => void addFriend()} leading={<UserPlus size={15}/>}>Adicionar amigo</Button>
         </div>
-        <p className="member-profile-card__note">Mensagens diretas e amizades estão em uma etapa futura do Vorelio.</p>
       </div>
     </Modal>
   );
@@ -89,11 +107,13 @@ function MemberProfileCard({ member, onClose }: { member: ServerMember; onClose:
 export function MemberSidebar({
   members,
   onlineCount,
-  onClick,
+  currentUserId,
+  onOpenConversation,
 }: {
   members: ServerMember[];
   onlineCount: number;
-  onClick?: (member: ServerMember) => void;
+  currentUserId: string;
+  onOpenConversation: (uid: string) => void;
 }) {
   const [selectedMember, setSelectedMember] = useState<ServerMember | null>(null);
   return (
@@ -104,8 +124,7 @@ export function MemberSidebar({
           <b><i className="online-dot" />{onlineCount} online</b>
         </header>
         <div className="member-groups">
-          {(["owner", "admin", "moderator", "member"] as Role[]).map((role) => {
-            const group = members.filter((member) => member.role === role);
+          {groupMembersByRole(members).map(({ role, members: group }) => {
             if (!group.length) return null;
             const Icon = roleIcons[role];
             return (
@@ -131,10 +150,10 @@ export function MemberSidebar({
                     <button
                       className={`member-row ${offline ? "member-row--offline" : ""}`.trim()}
                       key={member.uid}
-                      onClick={() => { setSelectedMember(member); onClick?.(member); }}
+                      onClick={() => setSelectedMember(member)}
                       aria-label={`${profile.displayName}, ${presenceLabel(presence)}, ${roleTitles[role]}`}
                     >
-                      <Avatar path={profile.avatarDataUrl} name={profile.displayName} seed={member.uid} size="md" presence={presence} showPresence />
+                      <AvatarWithStatus path={profile.avatarDataUrl} name={profile.displayName} seed={member.uid} size="md" presence={presence} ringColor="var(--surface-1)" />
                       <span className="member-row__copy">
                         <b className={`member-name member-name--${role}`}>{profile.displayName}</b>
                         <small>{profile.customStatus || presenceLabel(presence)}</small>
@@ -157,7 +176,7 @@ export function MemberSidebar({
           <p>Salas para até cinco pessoas. Algumas redes podem exigir TURN.</p>
         </footer>
       </aside>
-      {selectedMember && <MemberProfileCard member={selectedMember} onClose={() => setSelectedMember(null)} />}
+      {selectedMember && <MemberProfileCard member={selectedMember} currentUserId={currentUserId} onOpenConversation={onOpenConversation} onClose={() => setSelectedMember(null)} />}
     </>
   );
 }

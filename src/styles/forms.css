@@ -507,7 +507,7 @@
   padding: var(--space-3) 0 var(--space-4);
   text-align: center;
 }
-.member-profile-card__hero > .avatar {
+.member-profile-card__hero > .avatar-with-status {
   width: 80px;
   height: 80px;
 }
@@ -568,12 +568,14 @@
   font-size: 12px;
 }
 .member-profile-card__note,
+.member-profile-card__notice,
 .member-profile-card__error {
   margin: 0;
   color: var(--text-muted);
   font-size: 11px;
   line-height: 1.5;
 }
+.member-profile-card__notice { color: var(--success); }
 .member-profile-card__error {
   color: var(--danger);
 }

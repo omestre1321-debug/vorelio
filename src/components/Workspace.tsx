@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Building2,
@@ -15,7 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { BrandSymbol } from "./Brand";
-import { Avatar } from "./Avatar";
+import { AvatarWithStatus } from "./AvatarWithStatus";
 import { Button } from "./ui/Button";
 import { PublicIdCopy } from "./ui/PublicIdCopy";
 import { Field } from "./ui/Field";
@@ -53,6 +53,7 @@ import {
   updateChannel,
 } from "../services/servers";
 import { openDirectConversation, socialErrorMessage } from "../services/social";
+import { parseWorkspaceView, sameWorkspaceView, writeWorkspaceView, type WorkspaceView } from "../utils/workspaceView";
 import type {
   Category,
   Channel,
@@ -74,6 +75,30 @@ type DialogType =
   | "invite"
   | "join-invite"
   | null;
+
+function useWorkspaceNavigation() {
+  const [view, setView] = useState<WorkspaceView>(() => parseWorkspaceView(typeof window === "undefined" ? "" : window.location.search));
+  const viewRef = useRef(view);
+  useEffect(() => {
+    const onPopState = () => {
+      const next = parseWorkspaceView(window.location.search);
+      viewRef.current = next;
+      setView(next);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
+  const navigate = useCallback((next: WorkspaceView, replace = false) => {
+    if (sameWorkspaceView(viewRef.current, next)) return;
+    viewRef.current = next;
+    setView(next);
+    const search = writeWorkspaceView(window.location.search, next);
+    const url = `${window.location.pathname}${search ? `?${search}` : ""}${window.location.hash}`;
+    window.history[replace ? "replaceState" : "pushState"]({ view: next }, "", url);
+  }, []);
+  return { view, navigate };
+}
+
 export function Workspace({
   userId,
   profile,
@@ -104,10 +129,12 @@ export function Workspace({
     error: serversError,
     setServers,
   } = useServers(userId);
-  const [activeServerId, setActiveServerId] = useState("");
-  const [activeChannelId, setActiveChannelId] = useState("");
-  const [activeSection, setActiveSection] = useState<"servers" | "social">("servers");
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
+  const { view, navigate } = useWorkspaceNavigation();
+  const pendingServerRouteId = useRef<string | null>(null);
+  const activeServerId = view.type === "server" ? view.serverId : "";
+  const activeChannelId = view.type === "server" ? view.channelId : "";
+  const activeConversationId = view.type === "dm" ? view.dmId : null;
+  const activeSection = view.type === "server" ? "servers" : "social";
   const [dialog, setDialog] = useState<DialogType>(null);
   const [targetChannel, setTargetChannel] = useState<Channel | null>(null);
   const [targetCategory, setTargetCategory] = useState<Category | null>(null);
@@ -131,6 +158,7 @@ export function Workspace({
     members,
     loading: workspaceLoading,
     error: workspaceError,
+    dataServerId,
   } = useServerData(activeServer?.id);
   const visibleChannels = useMemo(() => {
     const role = activeServer?.role ?? "member";
@@ -146,28 +174,21 @@ export function Workspace({
     [channels],
   );
   useEffect(() => {
-    if (!servers.length) return;
-    if (
-      !activeServerId ||
-      !servers.some((server) => server.id === activeServerId)
-    )
-      setActiveServerId(servers[0].id);
-  }, [servers, activeServerId]);
-  useEffect(() => {
-    if (!activeServerId) {
-      setActiveChannelId("");
+    if (serversLoading || view.type !== "server") return;
+    if (servers.some((server) => server.id === view.serverId)) {
+      if (pendingServerRouteId.current === view.serverId) pendingServerRouteId.current = null;
       return;
     }
-    if (
-      visibleChannels.length &&
-      !visibleChannels.some((channel) => channel.id === activeChannelId)
-    ) {
-      setActiveChannelId(
-        visibleChannels.find((channel) => channel.type === "text")?.id ??
-          visibleChannels[0].id,
-      );
+    if (pendingServerRouteId.current === view.serverId) return;
+    navigate({ type: "home" }, true);
+  }, [servers, serversLoading, view, navigate]);
+  useEffect(() => {
+    if (view.type !== "server" || dataServerId !== view.serverId || !visibleChannels.length) return;
+    if (!visibleChannels.some((channel) => channel.id === view.channelId)) {
+      const firstChannel = visibleChannels.find((channel) => channel.type === "text") ?? visibleChannels[0];
+      navigate({ type: "server", serverId: view.serverId, channelId: firstChannel.id }, true);
     }
-  }, [activeServerId, visibleChannels, activeChannelId]);
+  }, [view, dataServerId, visibleChannels, navigate]);
   useEffect(() => {
     const value = new URLSearchParams(location.search).get("invite");
     if (!value) return;
@@ -199,30 +220,35 @@ export function Workspace({
       });
   }, []);
   useEffect(() => {
+    const closePanels = () => {
+      setMobileChannelsOpen(false);
+      setMobileMembersOpen(false);
+    };
+    window.addEventListener("popstate", closePanels);
+    return () => window.removeEventListener("popstate", closePanels);
+  }, []);
+  useEffect(() => {
     if (!toast) return;
     const timer = window.setTimeout(() => setToast(""), 2800);
     return () => window.clearTimeout(timer);
   }, [toast]);
   function selectServer(server: Server) {
-    setActiveSection("servers");
-    setActiveConversationId(null);
-    setActiveServerId(server.id);
-    setActiveChannelId("");
+    const channelId = view.type === "server" && view.serverId === server.id ? view.channelId : "";
+    navigate({ type: "server", serverId: server.id, channelId });
     setMobileChannelsOpen(false);
     setMobileMembersOpen(false);
   }
   function openSocial() {
-    setActiveSection("social");
-    setActiveConversationId(null);
+    navigate({ type: "home" });
     setMobileChannelsOpen(false);
     setMobileMembersOpen(false);
   }
   async function openConversation(otherUid: string) {
     try {
       const id = await openDirectConversation(userId, otherUid);
-      setActiveSection("social");
-      setActiveConversationId(id);
+      navigate({ type: "dm", dmId: id });
       setMobileChannelsOpen(false);
+      setMobileMembersOpen(false);
       setToast("");
     } catch (issue) {
       setToast(socialErrorMessage(issue, "Não foi possível abrir a conversa."));
@@ -233,12 +259,10 @@ export function Workspace({
     description: string;
     iconDataUrl?: string | null;
   }) {
-    if (!activeServer) {
+    if (dialog === "create-server" || !activeServer) {
       const id = await createServer(userId, values.name, values.description);
-      setActiveSection("servers");
-      setActiveConversationId(null);
-      setActiveServerId(id);
-      setActiveChannelId("");
+      pendingServerRouteId.current = id;
+      navigate({ type: "server", serverId: id, channelId: "" });
       setToast("Seu espaço já pode receber a comunidade.");
       return;
     }
@@ -255,7 +279,7 @@ export function Workspace({
       (channel) => channel.categoryId === values.categoryId,
     ).length;
     const id = await createChannel(activeServer.id, { ...values, position });
-    setActiveChannelId(id);
+    navigate({ type: "server", serverId: activeServer.id, channelId: id });
     setToast("Canal criado.");
   }
   async function saveChannel(values: {
@@ -296,7 +320,9 @@ export function Workspace({
     )
       return;
     await deleteChannel(activeServer.id, channel.id);
-    if (activeChannelId === channel.id) setActiveChannelId("");
+    if (view.type === "server" && view.channelId === channel.id) {
+      navigate({ type: "server", serverId: view.serverId, channelId: "" }, true);
+    }
     setToast("Canal e conteúdo excluídos.");
   }
   async function moveChannel(channel: Channel, direction: -1 | 1) {
@@ -324,8 +350,8 @@ export function Workspace({
       setServers((items) =>
         items.filter((item) => item.id !== activeServer.id),
       );
-      setActiveServerId("");
-      setActiveChannelId("");
+      const nextServer = servers.find((server) => server.id !== activeServer.id);
+      navigate(nextServer ? { type: "server", serverId: nextServer.id, channelId: "" } : { type: "home" }, true);
       setDialog(null);
       setToast("Servidor removido.");
     } catch (issue) {
@@ -410,13 +436,13 @@ export function Workspace({
     setInviteError("");
     try {
       await acceptInvite(userId, inviteInfo.serverId, inviteInfo.code);
-      setActiveServerId(inviteInfo.serverId);
-      setActiveChannelId("");
-      setDialog(null);
-      setInviteInfo(null);
+      pendingServerRouteId.current = inviteInfo.serverId;
       const url = new URL(location.href);
       url.searchParams.delete("invite");
       history.replaceState(null, "", url.pathname + url.search + url.hash);
+      navigate({ type: "server", serverId: inviteInfo.serverId, channelId: "" }, true);
+      setDialog(null);
+      setInviteInfo(null);
       setToast("Você entrou na comunidade.");
     } catch (issue) {
       setInviteError(
@@ -456,9 +482,8 @@ export function Workspace({
     >
       <ServerRail
         servers={servers}
-        activeId={activeServerId}
+        view={view}
         userId={userId}
-        activeSection={activeSection}
         onOpenSocial={openSocial}
         onSelect={selectServer}
         onCreate={() => setDialog("create-server")}
@@ -471,10 +496,13 @@ export function Workspace({
           userId={userId}
           profile={profile}
           presence={livePresence}
-          activeConversationId={activeConversationId ?? ""}
-          onShowFriends={() => setActiveConversationId(null)}
+          servers={servers}
+          onSelectServer={selectServer}
+          onCreateServer={() => setDialog("create-server")}
+          view={view}
+          onShowFriends={() => navigate({ type: "home" })}
           onSelectConversation={(conversation) => {
-            setActiveConversationId(conversation.id);
+            navigate({ type: "dm", dmId: conversation.id });
             setMobileChannelsOpen(false);
           }}
           onProfile={() => setDialog("profile")}
@@ -488,11 +516,11 @@ export function Workspace({
           categories={categories}
           channels={visibleChannels}
           members={members}
-          activeChannelId={activeChannelId}
+          view={view}
           profile={profile}
           currentPresence={livePresence}
           onSelectChannel={(channel) => {
-            setActiveChannelId(channel.id);
+            navigate({ type: "server", serverId: activeServer.id, channelId: channel.id });
             setMobileChannelsOpen(false);
           }}
           onSelectServer={selectServer}
@@ -538,12 +566,13 @@ export function Workspace({
               className="account-profile"
               onClick={() => setDialog("profile")}
             >
-              <Avatar
+              <AvatarWithStatus
                 path={profile.avatarDataUrl}
                 name={profile.displayName}
                 seed={profile.uid}
                 size="md"
                 presence={livePresence}
+                ringColor="var(--surface-1)"
               />
               <span>
                 <b>{profile.displayName}</b>
@@ -593,7 +622,7 @@ export function Workspace({
               conversationId={activeConversationId}
               userId={userId}
               profile={profile}
-              onBack={() => setActiveConversationId(null)}
+              onBack={() => navigate({ type: "home" })}
             />
           ) : (
             <FriendsHub userId={userId} onOpenConversation={(friendUid) => void openConversation(friendUid)} />
@@ -627,6 +656,7 @@ export function Workspace({
             profile={profile}
             currentPresence={livePresence}
             members={members}
+            onOpenMembers={() => setMobileMembersOpen(true)}
           />
         ) : activeServer ? (
           <div className="workspace-loading">
@@ -696,19 +726,23 @@ export function Workspace({
         )}
       </section>
       {activeSection === "servers" && activeServer && (
-        <MemberSidebar members={members} onlineCount={onlineCount} />
+        <MemberSidebar
+          members={members}
+          onlineCount={onlineCount}
+          currentUserId={userId}
+          onOpenConversation={(uid) => void openConversation(uid)}
+        />
       )}
       {!mobileChannelsOpen && !mobileMembersOpen && (
         <nav className="mobile-bottom-nav" aria-label="Navegação do espaço">
-          <button onClick={() => { setActiveSection("servers"); setActiveConversationId(null); setMobileChannelsOpen(true); }}>
+          <button onClick={() => setMobileChannelsOpen(true)}>
             <Building2 size={18} />
             <span>Espaços</span>
           </button>
           <button
-            className="mobile-bottom-nav__active"
-            aria-current="page"
+            className={view.type === "dm" || view.type === "server" ? "mobile-bottom-nav__active" : ""}
+            aria-current={view.type === "dm" || view.type === "server" ? "page" : undefined}
             onClick={() => {
-              if (activeSection === "social") setActiveConversationId(null);
               setMobileChannelsOpen(false);
               setMobileMembersOpen(false);
             }}
@@ -716,9 +750,13 @@ export function Workspace({
             <MessageCircle size={18} />
             <span>Chat</span>
           </button>
-          <button onClick={() => { if (activeSection === "social") setMobileChannelsOpen(true); else { openSocial(); setMobileChannelsOpen(true); } }}>
+          <button
+            className={view.type === "home" ? "mobile-bottom-nav__active" : ""}
+            aria-current={view.type === "home" ? "page" : undefined}
+            onClick={() => { navigate({ type: "home" }); setMobileChannelsOpen(true); }}
+          >
             <Users size={18} />
-            <span>{activeSection === "social" ? "Mensagens" : "Pessoas"}</span>
+            <span>Amigos</span>
           </button>
           <button onClick={() => setDialog("profile")}>
             <UserRound size={18} />

@@ -12,7 +12,9 @@ import {
   Users,
 } from "lucide-react";
 import { Avatar } from "./Avatar";
+import { AvatarWithStatus } from "./AvatarWithStatus";
 import { PublicIdCopy } from "./ui/PublicIdCopy";
+import { isChannelItemActive, isServerRailActive, type WorkspaceView } from "../utils/workspaceView";
 import type {
   Channel,
   Category,
@@ -29,7 +31,7 @@ interface Props {
   categories: Category[];
   channels: Channel[];
   members: ServerMember[];
-  activeChannelId: string;
+  view: WorkspaceView;
   profile: ServerMember["profile"];
   currentPresence: LivePresence;
   onSelectChannel: (channel: Channel) => void;
@@ -60,7 +62,7 @@ export function ChannelSidebar(props: Props) {
     role,
     categories,
     channels,
-    activeChannelId,
+    view,
     profile,
     currentPresence,
   } = props;
@@ -77,6 +79,7 @@ export function ChannelSidebar(props: Props) {
     });
   }
   function channelRow(channel: Channel) {
+    const active = isChannelItemActive(view, server.id, channel.id);
     const Icon =
       channel.type === "text"
         ? Hash
@@ -86,10 +89,11 @@ export function ChannelSidebar(props: Props) {
     return (
       <div
         key={channel.id}
-        className={`channel-item ${activeChannelId === channel.id ? "channel-item-active" : ""}`}
+        className={`channel-item ${active ? "channel-item-active" : ""}`}
       >
         <button
           className="channel-select"
+          aria-current={active ? "page" : undefined}
           onClick={() => props.onSelectChannel(channel)}
         >
           <Icon size={15} />
@@ -196,7 +200,8 @@ export function ChannelSidebar(props: Props) {
         {servers.map((item) => (
           <button
             key={item.id}
-            className={item.id === server.id ? "mobile-server-current" : ""}
+            className={isServerRailActive(view, item.id) ? "mobile-server-current" : ""}
+            aria-current={isServerRailActive(view, item.id) ? "page" : undefined}
             title={item.name}
             aria-label={`Abrir ${item.name}`}
             onClick={() => props.onSelectServer(item)}
@@ -325,12 +330,13 @@ export function ChannelSidebar(props: Props) {
       </div>
       <div className="sidebar-account">
         <button className="account-profile" onClick={props.onProfile}>
-          <Avatar
+          <AvatarWithStatus
             path={profile?.avatarDataUrl}
             name={profile?.displayName ?? "Seu perfil"}
             seed={profile?.uid}
             size="md"
             presence={currentPresence}
+            ringColor="var(--surface-1)"
           />
           <span>
             <b>{profile?.displayName ?? "Seu perfil"}</b>
