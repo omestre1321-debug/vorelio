@@ -27,7 +27,12 @@ export function ServerRail({
   onToggleTheme: () => void;
 }) {
   const [pendingCount, setPendingCount] = useState(0);
-  useEffect(() => subscribeFriendRequests(userId, (incoming) => setPendingCount(incoming.length), () => undefined), [userId]);
+  useEffect(() => subscribeFriendRequests(userId, (incoming) => setPendingCount(incoming.length), (issue) => {
+    console.error("[Vorelio] friend request badge listener failed", {
+      code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown",
+      message: issue.message,
+    });
+  }), [userId]);
   return (
     <nav className="server-rail" aria-label="Servidores">
       <button

@@ -2,6 +2,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  documentId,
   getDoc,
   limit,
   onSnapshot,
@@ -16,6 +17,7 @@ import {
 import { requireFirebase } from "../firebase";
 import { isValidPublicId } from "../utils/publicId";
 import { conversationDocumentId, friendRequestDocumentId } from "../utils/socialIds";
+import { normalizeChatMessage } from "../utils/messageData";
 import type {
   ChatMessage,
   DirectMessageConversation,
@@ -88,11 +90,14 @@ export function subscribeFriendRequests(
   );
   let incoming: FriendRequest[] = [];
   let outgoing: FriendRequest[] = [];
-  const publish = () => next(incoming, outgoing);
+  let incomingReady = false;
+  let outgoingReady = false;
+  const publish = () => { if (incomingReady && outgoingReady) next(incoming, outgoing); };
   const stopIncoming = onSnapshot(
     incomingQuery,
     (snapshot) => {
       incoming = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })) as FriendRequest[];
+      incomingReady = true;
       publish();
     },
     error,
@@ -101,6 +106,7 @@ export function subscribeFriendRequests(
     outgoingQuery,
     (snapshot) => {
       outgoing = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })) as FriendRequest[];
+      outgoingReady = true;
       publish();
     },
     error,
@@ -169,21 +175,35 @@ export function subscribeDirectMessages(
   return onSnapshot(
     source,
     (snapshot) =>
-      next(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })).reverse() as ChatMessage[]),
+      next(snapshot.docs.map((item) => normalizeChatMessage(item.id, item.data({ serverTimestamps: "estimate" }), item.metadata.hasPendingWrites)).reverse()),
     error,
   );
 }
 
-export async function getProfiles(uids: string[]) {
+export function subscribeProfiles(
+  uids: string[],
+  next: (profiles: Map<string, UserProfile>) => void,
+  error: (issue: Error) => void,
+) {
   const { db } = requireFirebase();
-  const unique = [...new Set(uids)].filter(Boolean);
-  const entries = await Promise.all(
-    unique.map(async (uid) => {
-      const snapshot = await getDoc(doc(db, "users", uid));
-      return snapshot.exists() ? [uid, profileFromData(uid, snapshot.data())] as const : null;
-    }),
-  );
-  return new Map(entries.filter((item): item is NonNullable<typeof item> => item !== null));
+  const unique = [...new Set(uids)].filter(Boolean).sort();
+  const cache = new Map<string, UserProfile>();
+  if (!unique.length) {
+    next(cache);
+    return () => undefined;
+  }
+  const stops: Array<() => void> = [];
+  for (let start = 0; start < unique.length; start += 10) {
+    const batch = unique.slice(start, start + 10);
+    const source = query(collection(db, "users"), where(documentId(), "in", batch));
+    stops.push(onSnapshot(source, (snapshot) => {
+      const found = new Set(snapshot.docs.map((item) => item.id));
+      for (const uid of batch) if (!found.has(uid)) cache.delete(uid);
+      for (const item of snapshot.docs) cache.set(item.id, profileFromData(item.id, item.data()));
+      next(new Map(cache));
+    }, error));
+  }
+  return () => stops.forEach((stop) => stop());
 }
 
 export async function addFriendByPublicId(currentUid: string, rawPublicId: string) {

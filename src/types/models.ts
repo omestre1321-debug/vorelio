@@ -92,6 +92,7 @@ export interface ChatMessage {
   attachments?: Attachment[];
   author?: UserProfile;
   reactions?: ReactionSummary[];
+  pending?: boolean;
 }
 
 export interface ReactionSummary {

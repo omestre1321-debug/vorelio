@@ -1,20 +1,22 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Check, MessageCircle, Search, UserMinus, UserPlus, UserRoundX, X } from "lucide-react";
+import { AlertCircle, Check, MessageCircle, RotateCcw, Search, UserMinus, UserPlus, UserRoundX, X } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { AvatarWithStatus } from "./AvatarWithStatus";
 import { Button } from "./ui/Button";
+import { Field } from "./ui/Field";
 import { Input } from "./ui/Input";
+import { Modal } from "./ui/Modal";
 import { subscribePresence } from "../hooks/usePresence";
 import {
   acceptFriendRequest,
   addFriendByPublicId,
   blockUser,
   declineFriendRequest,
-  getProfiles,
   removeFriend,
   subscribeBlocked,
   subscribeFriendRequests,
   subscribeFriends,
+  subscribeProfiles,
   socialErrorMessage,
   unblockUser,
 } from "../services/social";
@@ -37,10 +39,14 @@ export function FriendsHub({
   userId,
   onOpenConversation,
   onPendingCount,
+  openAddSignal = 0,
+  onAddSignalHandled,
 }: {
   userId: string;
   onOpenConversation: (friendUid: string) => void;
   onPendingCount?: (count: number) => void;
+  openAddSignal?: number;
+  onAddSignalHandled?: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("all");
   const [friends, setFriends] = useState<FriendLink[]>([]);
@@ -51,38 +57,68 @@ export function FriendsHub({
   const [presence, setPresence] = useState<Record<string, LivePresence>>({});
   const [queryText, setQueryText] = useState("");
   const [publicId, setPublicId] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const [addError, setAddError] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loadErrors, setLoadErrors] = useState<Record<string, string>>({});
+  const [retryVersion, setRetryVersion] = useState(0);
   const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
+  const loadError = Object.values(loadErrors)[0] ?? "";
+
+  useEffect(() => {
+    if (openAddSignal > 0) {
+      setAddOpen(true);
+      onAddSignalHandled?.();
+    }
+  }, [openAddSignal, onAddSignalHandled]);
 
   useEffect(() => {
     let active = true;
-    const fail = (issue: Error) => {
-      if (active) {
-        setError(socialErrorMessage(issue, "Não foi possível carregar suas conexões."));
-        setLoading(false);
-      }
+    setLoading(true);
+    setLoadErrors({});
+    let friendsReady = false;
+    let requestsReady = false;
+    let blockedReady = false;
+    const finishLoading = () => { if (active && friendsReady && requestsReady && blockedReady) setLoading(false); };
+    const fail = (key: string) => (issue: Error) => {
+      if (!active) return;
+      console.error(`[Vorelio] ${key} listener failed`, {
+        code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown",
+        message: issue.message,
+      });
+      setLoadErrors((current) => ({ ...current, [key]: socialErrorMessage(issue, "Não foi possível carregar esta lista.") }));
+      setLoading(false);
     };
+    const clear = (key: string) => setLoadErrors((current) => {
+      if (!(key in current)) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
     const stopFriends = subscribeFriends(userId, (value) => {
-      if (active) { setFriends(value); setLoading(false); }
-    }, fail);
+      if (active) { setFriends(value); friendsReady = true; finishLoading(); clear("friends"); }
+    }, fail("friends"));
     const stopRequests = subscribeFriendRequests(userId, (received, sent) => {
       if (!active) return;
       setIncoming(received);
       setOutgoing(sent);
+      requestsReady = true;
+      finishLoading();
+      clear("requests");
       onPendingCount?.(received.length);
-    }, fail);
+    }, fail("requests"));
     const stopBlocked = subscribeBlocked(userId, (value) => {
-      if (active) setBlocked(value);
-    }, fail);
+      if (active) { setBlocked(value); blockedReady = true; finishLoading(); clear("blocked"); }
+    }, fail("blocked"));
     return () => {
       active = false;
       stopFriends();
       stopRequests();
       stopBlocked();
     };
-  }, [userId, onPendingCount]);
+  }, [userId, onPendingCount, retryVersion]);
 
   const profileUids = useMemo(() => [...new Set([
     ...friends.map((friend) => friend.uid),
@@ -91,11 +127,23 @@ export function FriendsHub({
     ...blocked,
   ])], [friends, incoming, outgoing, blocked]);
   useEffect(() => {
-    let active = true;
-    if (!profileUids.length) { setProfiles(new Map()); return; }
-    void getProfiles(profileUids).then((value) => { if (active) setProfiles(value); }).catch(() => undefined);
-    return () => { active = false; };
-  }, [profileUids.join("|")]);
+    if (!profileUids.length) {
+      setProfiles(new Map());
+      setLoadErrors((current) => { const next = { ...current }; delete next.profiles; return next; });
+      return;
+    }
+    try {
+      return subscribeProfiles(profileUids, (value) => {
+        setProfiles(value);
+      }, (issue) => {
+        console.error("[Vorelio] user profile listener failed", { code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown", message: issue.message });
+        setLoadErrors((current) => ({ ...current, profiles: socialErrorMessage(issue, "Não foi possível carregar os perfis." ) }));
+      });
+    } catch (issue) {
+      setLoadErrors((current) => ({ ...current, profiles: socialErrorMessage(issue, "Não foi possível carregar os perfis.") }));
+      return;
+    }
+  }, [profileUids.join("|"), retryVersion]);
 
   const friendKey = friends.map((friend) => friend.uid).sort().join("|");
   useEffect(() => {
@@ -135,10 +183,18 @@ export function FriendsHub({
 
   async function addFriend(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    await runAction(async () => {
+    setBusy(true);
+    setAddError("");
+    try {
       await addFriendByPublicId(userId, publicId);
       setPublicId("");
-    }, "Pedido enviado.");
+      setAddOpen(false);
+      setNotice("Pedido de amizade enviado.");
+    } catch (issue) {
+      setAddError(socialErrorMessage(issue, "Não foi possível enviar o pedido. A conta pode estar indisponível."));
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -149,24 +205,9 @@ export function FriendsHub({
           <h1>Amigos</h1>
           <p>Encontre pessoas pelo ID público e mantenha suas conversas por perto.</p>
         </div>
-        <form className="friend-add-form" onSubmit={(event) => void addFriend(event)}>
-          <div className="friend-add-form__field">
-            <label htmlFor="friend-public-id">Adicionar pelo ID</label>
-            <div className="friend-add-input">
-              <Input
-                id="friend-public-id"
-                value={publicId}
-                onChange={(event) => setPublicId(event.target.value.toUpperCase().replace(/[^A-HJ-KM-NP-Z2-9]/g, "").slice(0, 8))}
-                placeholder="ABCD2345"
-                maxLength={8}
-                autoComplete="off"
-              />
-              <Button type="submit" disabled={busy || publicId.length !== 8} leading={<UserPlus size={16} />}>
-                Adicionar
-              </Button>
-            </div>
-          </div>
-        </form>
+        <Button type="button" onClick={() => { setAddError(""); setAddOpen(true); }} leading={<UserPlus size={16} />}>
+          Adicionar amigo
+        </Button>
       </header>
 
       {error && <div className="social-alert social-alert--error" role="alert">{error}</div>}
@@ -188,24 +229,57 @@ export function FriendsHub({
         )}
       </div>
 
-      {loading ? <div className="friends-empty">Carregando amigos…</div> : tab === "pending" ? (
+      {loading ? <div className="friends-skeleton" aria-label="Carregando conexões"><i /><i /><i /></div> : loadError ? (
+        <div className="friends-load-error" role="alert">
+          <AlertCircle size={18} /><span>{loadError}</span>
+          <Button variant="secondary" size="sm" onClick={() => setRetryVersion((value) => value + 1)} leading={<RotateCcw size={14} />}>Tentar novamente</Button>
+        </div>
+      ) : tab === "pending" ? (
         <div className="friends-list">
           {incoming.map((request) => <RequestRow key={request.id} request={request} profile={profiles.get(request.from)} kind="incoming" busy={busy} onAccept={() => void runAction(() => acceptFriendRequest(userId, request.id), "Pedido aceito.")} onDismiss={() => void runAction(() => declineFriendRequest(userId, request.id))} />)}
           {outgoing.map((request) => <RequestRow key={request.id} request={request} profile={profiles.get(request.to)} kind="outgoing" busy={busy} onDismiss={() => void runAction(() => declineFriendRequest(userId, request.id))} />)}
-          {!incoming.length && !outgoing.length && <div className="friends-empty"><UserPlus size={24} /><b>Nenhum pedido pendente</b><span>Quando alguém adicionar você, aparecerá aqui.</span></div>}
+          {!error && !incoming.length && !outgoing.length && <div className="friends-empty"><UserPlus size={24} /><b>Nenhum pedido pendente</b><span>Quando alguém adicionar você, aparecerá aqui.</span></div>}
         </div>
       ) : tab === "blocked" ? (
         <div className="friends-list">
           {blocked.map((uid) => <FriendRow key={uid} profile={profiles.get(uid)} uid={uid} state="offline" kind="blocked" busy={busy} onUnblock={() => void runAction(() => unblockUser(userId, uid), "Pessoa desbloqueada.")} />)}
-          {!blocked.length && <div className="friends-empty"><UserRoundX size={24} /><b>Nenhuma pessoa bloqueada</b><span>Seus bloqueios aparecerão nesta lista.</span></div>}
+          {!error && !blocked.length && <div className="friends-empty"><UserRoundX size={24} /><b>Nenhuma pessoa bloqueada</b><span>Seus bloqueios aparecerão nesta lista.</span></div>}
         </div>
       ) : (
         <div className="friends-list">
           {tab === "all" && incoming.map((request) => <RequestRow key={request.id} request={request} profile={profiles.get(request.from)} kind="incoming" busy={busy} onAccept={() => void runAction(() => acceptFriendRequest(userId, request.id), "Pedido aceito.")} onDismiss={() => void runAction(() => declineFriendRequest(userId, request.id))} />)}
           {tab === "all" && outgoing.map((request) => <RequestRow key={request.id} request={request} profile={profiles.get(request.to)} kind="outgoing" busy={busy} onDismiss={() => void runAction(() => declineFriendRequest(userId, request.id))} />)}
-          {visibleFriends.map((friend) => <FriendRow key={friend.uid} uid={friend.uid} profile={profiles.get(friend.uid)} state={presence[friend.uid]} kind="friend" busy={busy} onMessage={() => onOpenConversation(friend.uid)} onRemove={() => void runAction(() => removeFriend(userId, friend.uid), "Amizade removida.")} onBlock={() => void runAction(() => blockUser(userId, friend.uid), "Pessoa bloqueada.")} />)}
-          {!visibleFriends.length && <div className="friends-empty"><UsersIcon /><b>{tab === "online" ? "Ninguém online agora" : queryText ? "Nenhum resultado" : "Sua lista começa aqui"}</b><span>{queryText ? "Tente outro nome ou ID." : "Adicione alguém pelo ID público acima."}</span></div>}
+          {visibleFriends.map((friend) => <FriendRow key={friend.uid} uid={friend.uid} profile={profiles.get(friend.uid)} state={presence[friend.uid]} kind="friend" busy={busy} onMessage={() => onOpenConversation(friend.uid)} onRemove={() => { const name = profiles.get(friend.uid)?.displayName ?? "esta pessoa"; if (window.confirm(`Remover ${name} da sua lista de amigos?`)) void runAction(() => removeFriend(userId, friend.uid), "Amizade removida."); }} onBlock={() => void runAction(() => blockUser(userId, friend.uid), "Pessoa bloqueada.")} />)}
+          {!error && !visibleFriends.length && <div className="friends-empty"><UsersIcon /><b>{tab === "online" ? "Ninguém online agora" : queryText ? "Nenhum resultado" : "Sua lista começa aqui"}</b><span>{queryText ? "Tente outro nome ou ID." : "Adicione alguém pelo ID público acima."}</span></div>}
         </div>
+      )}
+      {addOpen && (
+        <Modal label="Adicionar amigo" onClose={() => { setAddOpen(false); setAddError(""); }}>
+          <div className="friend-add-dialog">
+            <span className="eyebrow">CONEXÕES</span>
+            <h2>Adicionar amigo</h2>
+            <p>Digite o ID público de 8 caracteres. Espaços são ignorados.</p>
+            <form className="u-stack" onSubmit={(event) => void addFriend(event)}>
+              <Field id="friend-public-id" label="ID público" error={addError} help="Letras maiúsculas e números; sem 0, O, 1, I ou L.">
+                <Input
+                  id="friend-public-id"
+                  data-autofocus
+                  value={publicId}
+                  onChange={(event) => setPublicId(event.target.value.toUpperCase().replace(/\s/g, "").replace(/[^A-HJ-KM-NP-Z2-9]/g, "").slice(0, 8))}
+                  placeholder="ABCD2345"
+                  maxLength={8}
+                  autoComplete="off"
+                />
+              </Field>
+              <div className="friend-add-dialog__actions">
+                <Button type="button" variant="ghost" onClick={() => setAddOpen(false)}>Cancelar</Button>
+                <Button type="submit" disabled={busy || publicId.length !== 8} leading={<UserPlus size={15} />}>
+                  {busy ? "Enviando…" : "Enviar pedido"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </Modal>
       )}
     </section>
   );

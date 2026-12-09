@@ -44,6 +44,9 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID || secrets.VITE_FIREBASE_APP_ID }}
           VITE_FIREBASE_DATABASE_URL: ${{ vars.VITE_FIREBASE_DATABASE_URL || secrets.VITE_FIREBASE_DATABASE_URL }}
           VITE_FIREBASE_APPCHECK_SITE_KEY: ${{ vars.VITE_FIREBASE_APPCHECK_SITE_KEY || secrets.VITE_FIREBASE_APPCHECK_SITE_KEY }}
+          VITE_RTC_TURN_URLS: ${{ vars.VITE_RTC_TURN_URLS || secrets.VITE_RTC_TURN_URLS }}
+          VITE_RTC_TURN_USERNAME: ${{ vars.VITE_RTC_TURN_USERNAME || secrets.VITE_RTC_TURN_USERNAME }}
+          VITE_RTC_TURN_CREDENTIAL: ${{ vars.VITE_RTC_TURN_CREDENTIAL || secrets.VITE_RTC_TURN_CREDENTIAL }}
           VITE_FIREBASE_USE_EMULATORS: 'false'
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3

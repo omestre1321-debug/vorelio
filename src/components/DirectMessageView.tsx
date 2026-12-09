@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowLeft, Check, FileText, Paperclip, Pencil, Reply, Send, ShieldBan, Trash2, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { AlertCircle, ArrowLeft, Check, FileText, Paperclip, Pencil, Reply, RotateCcw, Send, ShieldBan, Trash2, X } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { AvatarWithStatus } from "./AvatarWithStatus";
 import { Button } from "./ui/Button";
@@ -8,12 +8,12 @@ import {
   blockUser,
   deleteDirectMessage,
   editDirectMessage,
-  getProfiles,
   markDirectConversationRead,
   sendDirectMessage,
   socialErrorMessage,
   subscribeDirectConversation,
   subscribeDirectMessages,
+  subscribeProfiles,
 } from "../services/social";
 import { subscribePresence } from "../hooks/usePresence";
 import type { Attachment, ChatMessage, DirectMessageConversation, LivePresence, UserProfile } from "../types/models";
@@ -45,27 +45,63 @@ export function DirectMessageView({
   const [editText, setEditText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [loadErrors, setLoadErrors] = useState<Record<string, string>>({});
+  const [retryVersion, setRetryVersion] = useState(0);
   const [loading, setLoading] = useState(true);
   const fileInput = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const otherUid = conversation?.members.find((member) => member !== userId) ?? "";
+  const loadError = loadErrors.conversation || loadErrors.messages || loadErrors.profile || "";
+  const setLoadError = useCallback((key: string, message: string | null) => {
+    setLoadErrors((current) => {
+      const next = { ...current };
+      if (message) next[key] = message;
+      else delete next[key];
+      return next;
+    });
+  }, []);
   const replyMessage = useMemo(() => messages.find((item) => item.id === replyTo), [messages, replyTo]);
 
-  useEffect(() => subscribeDirectConversation(conversationId, (value) => setConversation(value), (issue) => setError(socialErrorMessage(issue, "Esta conversa não está disponível."))), [conversationId]);
+  useEffect(() => {
+    setLoadError("conversation", null);
+    try {
+      return subscribeDirectConversation(conversationId, (value) => {
+        setConversation(value);
+        setLoadError("conversation", value ? null : "Esta conversa não está disponível.");
+      }, (issue) => {
+        console.error("[Vorelio] direct conversation listener failed", { code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown", message: issue.message, conversationId });
+        setLoadError("conversation", socialErrorMessage(issue, "Esta conversa não está disponível."));
+      });
+    } catch (issue) {
+      setLoadError("conversation", socialErrorMessage(issue, "Esta conversa não está disponível."));
+      return;
+    }
+  }, [conversationId, retryVersion, setLoadError]);
   useEffect(() => {
     setLoading(true);
-    return subscribeDirectMessages(conversationId, (value) => {
-      setMessages(value);
+    setLoadError("messages", null);
+    try {
+      return subscribeDirectMessages(conversationId, (value) => {
+        setMessages(value);
+        setLoading(false);
+        setLoadError("messages", null);
+      }, (issue) => {
+        console.error("[Vorelio] direct messages listener failed", { code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown", message: issue.message, conversationId });
+        setLoadError("messages", socialErrorMessage(issue, "Não foi possível carregar as mensagens."));
+        setLoading(false);
+      });
+    } catch (issue) {
+      setLoadError("messages", socialErrorMessage(issue, "Não foi possível carregar as mensagens."));
       setLoading(false);
-    }, (issue) => { setError(socialErrorMessage(issue, "Não foi possível carregar as mensagens.")); setLoading(false); });
-  }, [conversationId]);
+      return;
+    }
+  }, [conversationId, retryVersion, setLoadError]);
   useEffect(() => {
-    if (!otherUid) { setOther(null); return; }
-    let active = true;
-    void getProfiles([otherUid]).then((profiles) => { if (active) setOther(profiles.get(otherUid) ?? null); }).catch(() => undefined);
+    if (!otherUid) { setOther(null); setLoadError("profile", null); return; }
+    const stopProfile = subscribeProfiles([otherUid], (profiles) => { setOther(profiles.get(otherUid) ?? null); setLoadError("profile", null); }, (issue) => { console.error("[Vorelio] direct message profile listener failed", { code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown", message: issue.message }); setLoadError("profile", socialErrorMessage(issue, "Não foi possível carregar o perfil desta pessoa.")); });
     const stopPresence = subscribePresence(otherUid, setPresence);
-    return () => { active = false; stopPresence(); };
-  }, [otherUid]);
+    return () => { stopProfile(); stopPresence(); };
+  }, [otherUid, retryVersion, setLoadError]);
   useEffect(() => {
     if (conversation) void markDirectConversationRead(userId, conversationId).catch(() => undefined);
   }, [conversationId, conversation?.unreadCounts?.[userId], messages[messages.length - 1]?.id, userId]);
@@ -157,14 +193,15 @@ export function DirectMessageView({
 
       <div className="dm-messages" aria-live="polite">
         {loading && <div className="friends-empty">Carregando mensagens…</div>}
-        {!loading && messages.length === 0 && (
+        {!loading && loadError && <div className="dm-load-error" role="alert"><AlertCircle size={18} /><span>{loadError}</span><Button variant="secondary" size="sm" onClick={() => setRetryVersion((value) => value + 1)} leading={<RotateCcw size={14} />}>Tentar novamente</Button></div>}
+        {!loading && !loadError && !error && messages.length === 0 && (
           <div className="dm-welcome">
             <AvatarWithStatus path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="lg" presence={presence} ringColor="var(--bg)" />
             <h2>{other?.displayName ?? "Sua conversa"}</h2>
             <p>Esta é uma conversa privada entre vocês. Envie a primeira mensagem.</p>
           </div>
         )}
-        {messages.map((message) => {
+        {!loadError && messages.map((message) => {
           const own = message.authorId === userId;
           const quoted = message.replyToId ? messages.find((item) => item.id === message.replyToId) : null;
           const isEditing = editingId === message.id;

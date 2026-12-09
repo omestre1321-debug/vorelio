@@ -24,6 +24,7 @@ import { ChannelSidebar } from "./ChannelSidebar";
 import { FriendsHub } from "./FriendsHub";
 import { SocialSidebar } from "./SocialSidebar";
 import { DirectMessageView } from "./DirectMessageView";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { ChatView } from "./ChatView";
 import { MemberSidebar } from "./MemberSidebar";
 import { VoiceRoom } from "./VoiceRoom";
@@ -143,6 +144,8 @@ export function Workspace({
   );
   const [mobileChannelsOpen, setMobileChannelsOpen] = useState(false);
   const [mobileMembersOpen, setMobileMembersOpen] = useState(false);
+  const [watchScreenTarget, setWatchScreenTarget] = useState<string | null>(null);
+  const [addFriendSignal, setAddFriendSignal] = useState(0);
   const [inviteUrl, setInviteUrl] = useState("");
   const [inviteBusy, setInviteBusy] = useState(false);
   const [inviteInfo, setInviteInfo] =
@@ -150,6 +153,7 @@ export function Workspace({
   const [inviteError, setInviteError] = useState("");
   const [inviteInput, setInviteInput] = useState("");
   const [toast, setToast] = useState("");
+  const markAddFriendHandled = useCallback(() => setAddFriendSignal(0), []);
   const activeServer =
     servers.find((server) => server.id === activeServerId) ?? null;
   const {
@@ -233,19 +237,27 @@ export function Workspace({
     return () => window.clearTimeout(timer);
   }, [toast]);
   function selectServer(server: Server) {
+    setWatchScreenTarget(null);
     const channelId = view.type === "server" && view.serverId === server.id ? view.channelId : "";
     navigate({ type: "server", serverId: server.id, channelId });
     setMobileChannelsOpen(false);
     setMobileMembersOpen(false);
   }
   function openSocial() {
+    setWatchScreenTarget(null);
     navigate({ type: "home" });
     setMobileChannelsOpen(false);
+    setMobileMembersOpen(false);
+  }
+  function requestAddFriend() {
+    navigate({ type: "home" });
+    setAddFriendSignal((value) => value + 1);
     setMobileMembersOpen(false);
   }
   async function openConversation(otherUid: string) {
     try {
       const id = await openDirectConversation(userId, otherUid);
+      setWatchScreenTarget(null);
       navigate({ type: "dm", dmId: id });
       setMobileChannelsOpen(false);
       setMobileMembersOpen(false);
@@ -501,6 +513,7 @@ export function Workspace({
           onCreateServer={() => setDialog("create-server")}
           view={view}
           onShowFriends={() => navigate({ type: "home" })}
+          onAddFriend={requestAddFriend}
           onSelectConversation={(conversation) => {
             navigate({ type: "dm", dmId: conversation.id });
             setMobileChannelsOpen(false);
@@ -520,6 +533,12 @@ export function Workspace({
           profile={profile}
           currentPresence={livePresence}
           onSelectChannel={(channel) => {
+            setWatchScreenTarget(null);
+            navigate({ type: "server", serverId: activeServer.id, channelId: channel.id });
+            setMobileChannelsOpen(false);
+          }}
+          onWatchScreen={(channel) => {
+            setWatchScreenTarget(`${activeServer.id}:${channel.id}`);
             navigate({ type: "server", serverId: activeServer.id, channelId: channel.id });
             setMobileChannelsOpen(false);
           }}
@@ -617,15 +636,22 @@ export function Workspace({
         </div>
         {activeSection === "social" ? (
           activeConversationId ? (
-            <DirectMessageView
+            <ErrorBoundary
               key={activeConversationId}
-              conversationId={activeConversationId}
-              userId={userId}
-              profile={profile}
-              onBack={() => navigate({ type: "home" })}
-            />
+              resetKey={activeConversationId}
+              title="Algo deu errado ao exibir esta conversa"
+              description="A DM continua disponível. Tente recarregar a conversa."
+              actionLabel="Recarregar conversa"
+            >
+              <DirectMessageView
+                conversationId={activeConversationId}
+                userId={userId}
+                profile={profile}
+                onBack={() => navigate({ type: "home" })}
+              />
+            </ErrorBoundary>
           ) : (
-            <FriendsHub userId={userId} onOpenConversation={(friendUid) => void openConversation(friendUid)} />
+            <FriendsHub userId={userId} onOpenConversation={(friendUid) => void openConversation(friendUid)} openAddSignal={addFriendSignal} onAddSignalHandled={markAddFriendHandled} />
           )
         ) : serversLoading || (workspaceLoading && activeServer) ? (
           <div
@@ -639,17 +665,25 @@ export function Workspace({
             <div className="skeleton-message skeleton-message--three" />
           </div>
         ) : activeServer && activeChannel?.type === "text" ? (
-          <ChatView
+          <ErrorBoundary
             key={`${activeServer.id}:${activeChannel.id}`}
-            serverId={activeServer.id}
-            channel={activeChannel}
-            profile={profile}
-            members={members}
-            userId={userId}
-            onOpenMembers={() => setMobileMembersOpen(true)}
-          />
+            resetKey={`${activeServer.id}:${activeChannel.id}`}
+            title="Algo deu errado ao exibir esta conversa"
+            description="O canal continua disponível. Recarregue a conversa para tentar novamente."
+            actionLabel="Recarregar conversa"
+          >
+            <ChatView
+              serverId={activeServer.id}
+              channel={activeChannel}
+              profile={profile}
+              members={members}
+              userId={userId}
+              onOpenMembers={() => setMobileMembersOpen(true)}
+            />
+          </ErrorBoundary>
         ) : activeServer && activeChannel ? (
           <VoiceRoom
+            key={`${activeServer.id}:${activeChannel.id}`}
             serverId={activeServer.id}
             channel={activeChannel}
             userId={userId}
@@ -657,6 +691,8 @@ export function Workspace({
             currentPresence={livePresence}
             members={members}
             onOpenMembers={() => setMobileMembersOpen(true)}
+            autoWatchScreen={watchScreenTarget === `${activeServer.id}:${activeChannel.id}`}
+            onAutoWatchConsumed={() => setWatchScreenTarget(null)}
           />
         ) : activeServer ? (
           <div className="workspace-loading">

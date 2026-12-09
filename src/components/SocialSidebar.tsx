@@ -1,13 +1,20 @@
 import { useEffect, useState } from "react";
-import { LogOut, MessageCircle, Plus, UsersRound } from "lucide-react";
+import { AlertCircle, LogOut, MessageCircle, Plus, RotateCcw, UserPlus, UsersRound } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { AvatarWithStatus } from "./AvatarWithStatus";
 import { subscribePresence } from "../hooks/usePresence";
 import { BrandSymbol } from "./Brand";
 import { PublicIdCopy } from "./ui/PublicIdCopy";
-import { getProfiles, socialErrorMessage, subscribeDirectConversations } from "../services/social";
+import { socialErrorMessage, subscribeDirectConversations, subscribeProfiles } from "../services/social";
 import type { DirectMessageConversation, LivePresence, Server, UserProfile } from "../types/models";
 import { isDirectMessageItemActive, isFriendsItemActive, type WorkspaceView } from "../utils/workspaceView";
+
+function conversationTimeLabel(value: DirectMessageConversation["lastMessageAt"]) {
+  if (!value || typeof value.toDate !== "function") return "";
+  const date = value.toDate();
+  const sameDay = new Date().toDateString() === date.toDateString();
+  return sameDay ? date.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : date.toLocaleDateString("pt-BR");
+}
 
 export function SocialSidebar({
   userId,
@@ -18,6 +25,7 @@ export function SocialSidebar({
   onCreateServer,
   view,
   onShowFriends,
+  onAddFriend,
   onSelectConversation,
   onProfile,
   onLogout,
@@ -30,6 +38,7 @@ export function SocialSidebar({
   onCreateServer: () => void;
   view: WorkspaceView;
   onShowFriends: () => void;
+  onAddFriend: () => void;
   onSelectConversation: (conversation: DirectMessageConversation) => void;
   onProfile: () => void;
   onLogout: () => void;
@@ -38,8 +47,35 @@ export function SocialSidebar({
   const [profiles, setProfiles] = useState<Map<string, UserProfile>>(new Map());
   const [presenceByUid, setPresenceByUid] = useState<Record<string, LivePresence>>({});
   const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [retryVersion, setRetryVersion] = useState(0);
 
-  useEffect(() => subscribeDirectConversations(userId, setConversations, (issue) => setError(socialErrorMessage(issue, "Não foi possível carregar suas conversas."))), [userId]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    try {
+      const stop = subscribeDirectConversations(userId, (items) => {
+        if (!active) return;
+        setConversations(items);
+        setError("");
+        setLoading(false);
+      }, (issue) => {
+        if (!active) return;
+        const code = "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown";
+        console.error("[Vorelio] dmConversations listener failed", { code, message: issue.message });
+        setError(socialErrorMessage(issue, "Não foi possível carregar suas conversas."));
+        setLoading(false);
+      });
+      return () => { active = false; stop(); };
+    } catch (issue) {
+      const error = issue instanceof Error ? issue : new Error("Listener inválido");
+      console.error("[Vorelio] dmConversations listener setup failed", { code: "setup-error", message: error.message });
+      setError(socialErrorMessage(issue, "Não foi possível carregar suas conversas."));
+      setLoading(false);
+      return () => { active = false; };
+    }
+  }, [userId, retryVersion]);
   const participants = conversations.map((item) => item.members.find((member) => member !== userId) ?? "").filter(Boolean);
   const participantKey = [...new Set(participants)].sort().join("|");
   useEffect(() => {
@@ -50,10 +86,10 @@ export function SocialSidebar({
     return () => stops.forEach((stop) => stop());
   }, [participantKey]);
   useEffect(() => {
-    let active = true;
     if (!participants.length) { setProfiles(new Map()); return; }
-    void getProfiles(participants).then((value) => { if (active) setProfiles(value); }).catch(() => undefined);
-    return () => { active = false; };
+    return subscribeProfiles(participants, setProfiles, (issue) => {
+      console.error("[Vorelio] DM profile listener failed", { code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown", message: issue.message });
+    });
   }, [participants.join("|")]);
 
   return (
@@ -72,10 +108,14 @@ export function SocialSidebar({
         <button className={`social-sidebar__friends ${isFriendsItemActive(view) ? "is-active" : ""}`} aria-current={isFriendsItemActive(view) ? "page" : undefined} onClick={onShowFriends}>
           <UsersRound size={17} /><span>Amigos</span><span className="social-sidebar__arrow">›</span>
         </button>
+        <button className="social-sidebar__add-friend" onClick={onAddFriend}>
+          <UserPlus size={15} /><span>Adicionar amigo por ID</span>
+        </button>
         <div className="social-sidebar__section-label"><span>MENSAGENS DIRETAS</span><MessageCircle size={14} /></div>
-        {error && <p className="social-sidebar__error">{error}</p>}
-        <div className="social-sidebar__conversations">
-          {conversations.map((conversation) => {
+        <div className="social-sidebar__conversations" aria-live="polite">
+          {loading && <div className="social-list-loading" aria-label="Carregando conversas"><i /><i /><i /></div>}
+          {!loading && error && <div className="social-sidebar__error" role="alert"><AlertCircle size={14} /><span>{error}</span><button type="button" onClick={() => setRetryVersion((value) => value + 1)} aria-label="Tentar carregar conversas novamente"><RotateCcw size={13} /> Tentar novamente</button></div>}
+          {!loading && !error && conversations.map((conversation) => {
             const otherUid = conversation.members.find((member) => member !== userId) ?? "";
             const other = profiles.get(otherUid);
             const unread = conversation.unreadCounts?.[userId] ?? 0;
@@ -88,11 +128,12 @@ export function SocialSidebar({
               >
                 <AvatarWithStatus path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="sm" presence={presenceByUid[otherUid] ?? "offline"} ringColor="var(--surface-1)" />
                 <span className="social-dm-row__copy"><b>{other?.displayName ?? "Carregando…"}</b><small>{conversation.lastMessage || "Inicie a conversa"}</small></span>
+                <time className="social-dm-row__time">{conversationTimeLabel(conversation.lastMessageAt)}</time>
                 {unread > 0 && <span className="social-unread-badge">{unread > 99 ? "99+" : unread}</span>}
               </button>
             );
           })}
-          {!conversations.length && <p className="social-sidebar__empty">Suas conversas diretas aparecerão aqui.</p>}
+          {!loading && !error && !conversations.length && <p className="social-sidebar__empty">Suas conversas diretas aparecerão aqui.</p>}
         </div>
       </div>
       <div className="sidebar-account">

@@ -98,6 +98,7 @@ export function MessageItem({
   onEdit,
   onDelete,
   compact = false,
+  sent = false,
 }: {
   serverId: string;
   channelId: string;
@@ -111,6 +112,7 @@ export function MessageItem({
   onEdit: () => void;
   onDelete: () => void;
   compact?: boolean;
+  sent?: boolean;
 }) {
   const [rows, setRows] = useState<{ uid: string; emoji: string }[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -187,6 +189,8 @@ export function MessageItem({
             </time>
           )}
           {message.updatedAt ? <small>editada</small> : null}
+          {own && message.pending ? <small className="message-delivery-status">Enviando…</small> : null}
+          {own && sent && !message.pending ? <small className="message-delivery-status">Enviada</small> : null}
           <span className="message-actions">
             <button aria-label="Responder" title="Responder" onClick={onReply}>
               <CornerUpLeft size={14} />

@@ -31,6 +31,16 @@ Só amigos recíprocos podem abrir uma conversa. A ordem dos UIDs e o ID determi
 
 Bloqueios impedem leitura e escrita dos documentos da conversa. A conversa principal é removida ao bloquear; mensagens antigas ficam inacessíveis sem o documento pai. Anexos seguem `prepareAttachment`: imagens WebP, PDF e texto compactados, máximo de dois por mensagem, guardados no Firestore. Não há uso de Firebase Storage.
 
+## Presença em sala de voz
+
+```text
+servers/{serverId}/channels/{channelId}/voiceParticipants/{uid}
+  uid, displayName, sessionId, muted, deafened, speaking
+  videoEnabled, sharingScreen, joinedAt, lastSeen, updatedAt
+```
+
+O documento é criado antes da negociação WebRTC; a roster não depende de peers conectados. Cada cliente envia heartbeat a cada 20 s e a interface ignora presenças com mais de 60 s sem `lastSeen`. Sair apaga o próprio documento. As Firestore Rules limitam leitura a membros que podem ver o canal e escrita ao proprietário do UID. O perfil/avatar atual é carregado pelo UID, sem copiar a foto para o roster.
+
 ## Implantação necessária
 
 Publique Rules e índices antes de fazer login com a nova versão, para que a migração transacional do perfil possa ser autorizada:

@@ -5,6 +5,7 @@ import {
   doc,
   getDocs,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -14,18 +15,6 @@ import {
   type DocumentReference,
   type Unsubscribe,
 } from "firebase/firestore";
-import {
-  child,
-  get,
-  onDisconnect,
-  onValue,
-  ref,
-  remove,
-  set,
-  update,
-  type DataSnapshot,
-  type DatabaseReference,
-} from "firebase/database";
 import { requireFirebase } from "../firebase";
 
 export interface VoiceParticipant {
@@ -33,22 +22,36 @@ export interface VoiceParticipant {
   displayName: string;
   sessionId: string;
   muted: boolean;
+  deafened: boolean;
+  speaking: boolean;
   videoEnabled: boolean;
   sharingScreen: boolean;
   joinedAt: number;
+  lastSeen?: number;
+}
+
+export interface VoicePeerState {
+  connectionState: RTCPeerConnectionState;
+  iceConnectionState: RTCIceConnectionState;
 }
 
 export interface VoiceRoomCallbacks {
   onParticipants: (participants: VoiceParticipant[]) => void;
+  onPeerState?: (uid: string, state: VoicePeerState) => void;
   onRemoteStream: (uid: string, stream: MediaStream | null) => void;
   onLocalStream: (stream: MediaStream) => void;
   onScreenShare?: (stream: MediaStream | null) => void;
+  onPresenceError?: (error: unknown) => void;
   onError: (message: string) => void;
 }
 
 export interface VoiceRoomSession {
   localStream: MediaStream;
+  receiveOnly: boolean;
   setMuted: (muted: boolean) => Promise<void>;
+  setDeafened: (deafened: boolean) => Promise<void>;
+  setSpeaking: (speaking: boolean) => Promise<void>;
+  retryConnections: () => Promise<void>;
   setCameraEnabled: (enabled: boolean) => Promise<MediaStream | null>;
   startScreenShare: () => Promise<MediaStream>;
   stopScreenShare: () => Promise<void>;
@@ -67,6 +70,7 @@ interface PeerState {
   active: boolean;
   sessionCreated: boolean;
   remoteDescriptionSet: boolean;
+  settingRemoteDescription: boolean;
   localCandidates: RTCIceCandidateInit[];
   remoteCandidates: RTCIceCandidateInit[];
   seenCandidates: Set<string>;
@@ -75,12 +79,26 @@ interface PeerState {
 }
 
 const MAX_ROOM_SIZE = 5;
-const STUN_SERVERS: RTCConfiguration = {
-  iceServers: [
+function rtcConfiguration(): RTCConfiguration {
+  const iceServers: RTCIceServer[] = [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },
-  ],
-};
+  ];
+  const turnUrls = (import.meta.env.VITE_RTC_TURN_URLS ?? "").split(",").map((url: string) => url.trim()).filter(Boolean);
+  const username = import.meta.env.VITE_RTC_TURN_USERNAME?.trim();
+  const credential = import.meta.env.VITE_RTC_TURN_CREDENTIAL?.trim();
+  if (turnUrls.length && username && credential) iceServers.push({ urls: turnUrls, username, credential });
+  return { iceServers };
+}
+
+function rtcDebugEnabled() {
+  if (import.meta.env.DEV) return true;
+  try { return localStorage.getItem("vorelio-rtc-debug") === "1"; } catch { return false; }
+}
+
+function rtcLog(label: string, data: Record<string, unknown>) {
+  if (rtcDebugEnabled()) console.debug(`[Vorelio RTC] ${label}`, data);
+}
 
 function pairSessionId(
   first: { uid: string; sessionId: string },
@@ -91,6 +109,63 @@ function pairSessionId(
     `${pair[0].uid}:${pair[0].sessionId}|${pair[1].uid}:${pair[1].sessionId}`,
   );
   return encoded.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function timestampMillis(value: unknown) {
+  if (typeof value === "number") return value;
+  if (value && typeof value === "object" && "toMillis" in value && typeof (value as { toMillis?: unknown }).toMillis === "function") {
+    return (value as { toMillis: () => number }).toMillis();
+  }
+  return 0;
+}
+
+function normalizeVoiceParticipants(value: unknown): VoiceParticipant[] {
+  const values = Array.isArray(value) ? value : value && typeof value === "object" ? Object.values(value as Record<string, unknown>) : [];
+  return values.flatMap((raw) => {
+    if (!raw || typeof raw !== "object") return [];
+    const item = raw as Record<string, unknown>;
+    if (typeof item.uid !== "string" || typeof item.sessionId !== "string") return [];
+    return [{
+      uid: item.uid,
+      displayName: typeof item.displayName === "string" ? item.displayName : "Pessoa da comunidade",
+      sessionId: item.sessionId,
+      muted: item.muted === true,
+      deafened: item.deafened === true,
+      speaking: item.speaking === true,
+      videoEnabled: item.videoEnabled === true,
+      sharingScreen: item.sharingScreen === true,
+      joinedAt: timestampMillis(item.joinedAt),
+      lastSeen: timestampMillis(item.lastSeen) || timestampMillis(item.joinedAt),
+    }];
+  });
+}
+
+function freshVoiceParticipants(participants: VoiceParticipant[], now = Date.now()) {
+  return participants.filter((item) => now - (item.lastSeen ?? item.joinedAt) < 60_000);
+}
+
+export function subscribeVoiceRoomParticipants(
+  serverId: string,
+  channelId: string,
+  next: (participants: VoiceParticipant[]) => void,
+  error: (issue: Error) => void,
+) {
+  const { db } = requireFirebase();
+  const source = query(
+    collection(db, "servers", serverId, "channels", channelId, "voiceParticipants"),
+    orderBy("joinedAt", "asc"),
+  );
+  let latest: VoiceParticipant[] = [];
+  const emitFresh = () => next(freshVoiceParticipants(latest));
+  const stop = onSnapshot(source, (snapshot) => {
+    latest = normalizeVoiceParticipants(snapshot.docs.map((item) => ({ uid: item.id, ...item.data({ serverTimestamps: "estimate" }) })));
+    emitFresh();
+  }, error);
+  const cleanupTimer = window.setInterval(emitFresh, 10_000);
+  return () => {
+    stop();
+    window.clearInterval(cleanupTimer);
+  };
 }
 
 function asIceCandidate(value: unknown): RTCIceCandidateInit | null {
@@ -131,74 +206,71 @@ export async function joinVoiceRoom(
   channelId: string,
   user: { uid: string; displayName: string },
   callbacks: VoiceRoomCallbacks,
+  options: { muteOnJoin?: boolean; receiveOnly?: boolean } = {},
 ): Promise<VoiceRoomSession> {
   if (
-    !navigator.mediaDevices?.getUserMedia ||
+    (!options.receiveOnly && !navigator.mediaDevices?.getUserMedia) ||
     typeof RTCPeerConnection === "undefined"
   ) {
     throw new Error("Este navegador não oferece recursos de voz WebRTC.");
   }
-  const { db, realtimeDb } = requireFirebase();
-  const participantsRef = ref(
-    realtimeDb,
-    `voiceRooms/${serverId}/${channelId}/participants`,
-  );
-  const participantRef = child(participantsRef, user.uid);
-  let current: DataSnapshot;
-  let room: DataSnapshot;
+  const { db } = requireFirebase();
+  const rosterCollection = collection(db, "servers", serverId, "channels", channelId, "voiceParticipants");
+  const rosterRef = doc(rosterCollection, user.uid);
   try {
-    current = await get(participantRef);
-    room = await get(participantsRef);
-  } catch {
-    throw new Error(
-      "Atualize as regras do Realtime Database antes de entrar na sala.",
-    );
-  }
-  if (
-    !current.exists() &&
-    Object.keys(room.val() ?? {}).length >= MAX_ROOM_SIZE
-  ) {
-    throw new Error(
-      `Esta sala aceita até ${MAX_ROOM_SIZE} pessoas nesta versão.`,
-    );
+    const currentRoster = await getDocs(query(rosterCollection, orderBy("joinedAt", "asc")));
+    const live = freshVoiceParticipants(normalizeVoiceParticipants(currentRoster.docs.map((item) => ({ uid: item.id, ...item.data({ serverTimestamps: "estimate" }) }))));
+    if (!currentRoster.docs.some((item) => item.id === user.uid) && live.length >= MAX_ROOM_SIZE) {
+      throw new Error(`Esta sala aceita até ${MAX_ROOM_SIZE} pessoas nesta versão.`);
+    }
+  } catch (issue) {
+    if (issue instanceof Error && issue.message.includes("aceita até")) throw issue;
+    const code = typeof issue === "object" && issue !== null && "code" in issue ? String(issue.code) : "";
+    console.error("[Vorelio] voice roster initial read failed", { code, message: issue instanceof Error ? issue.message : String(issue), serverId, channelId });
+    throw new Error("Não foi possível ler a lista da sala. Verifique as Rules do Firestore.");
   }
 
   let microphone: MediaStream;
-  try {
-    microphone = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-      video: false,
-    });
-  } catch (error) {
-    const name = (error as { name?: string })?.name;
-    if (name === "NotAllowedError" || name === "PermissionDeniedError") {
-      throw new Error("Permita o acesso ao microfone para entrar na sala.");
+  if (options.receiveOnly) {
+    microphone = new MediaStream();
+  } else {
+    try {
+      microphone = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+        video: false,
+      });
+    } catch (error) {
+      const name = (error as { name?: string })?.name;
+      if (name === "NotAllowedError" || name === "PermissionDeniedError") throw new Error("Permita o acesso ao microfone para entrar na sala.");
+      if (name === "NotFoundError" || name === "DevicesNotFoundError") throw new Error("Não encontramos um microfone conectado.");
+      throw new Error("Não foi possível iniciar o microfone neste navegador.");
     }
-    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
-      throw new Error("Não encontramos um microfone conectado.");
-    }
-    throw new Error("Não foi possível iniciar o microfone neste navegador.");
   }
 
-  const sessionId = crypto.randomUUID();
-  let muted = false;
+  let sessionId = crypto.randomUUID();
+  let muted = options.muteOnJoin === true || options.receiveOnly === true;
+  if (muted) microphone.getAudioTracks().forEach((track) => (track.enabled = false));
+  let deafened = false;
+  let speaking = false;
   let camera: MediaStream | null = null;
   let screen: MediaStream | null = null;
   let active = true;
-  let participantsStop: (() => void) | null = null;
-  let disconnect: ReturnType<typeof onDisconnect> | null = null;
+  let participantsStop: Unsubscribe | null = null;
+  let heartbeatTimer: number | undefined;
+  let staleTimer: number | undefined;
   const peers = new Map<string, PeerState>();
   const creatingPeers = new Set<string>();
-  const localRef: DatabaseReference = participantRef;
+  let latestParticipants: VoiceParticipant[] = [];
+  let restartingConnections = false;
+  let lastRestartAt = 0;
+  let restartTimer: number | undefined;
   const currentParticipant: VoiceParticipant = {
     uid: user.uid,
     displayName: user.displayName.slice(0, 32) || "Pessoa da comunidade",
     sessionId,
     muted,
+    deafened,
+    speaking,
     videoEnabled: false,
     sharingScreen: false,
     joinedAt: Date.now(),
@@ -206,7 +278,7 @@ export async function joinVoiceRoom(
 
   const updatePresence = async (patch: Partial<VoiceParticipant>) => {
     Object.assign(currentParticipant, patch);
-    await update(localRef, { ...patch, updatedAt: Date.now() });
+    await updateDoc(rosterRef, { ...patch, lastSeen: serverTimestamp(), updatedAt: serverTimestamp() });
   };
 
   async function addRemoteCandidate(
@@ -220,8 +292,8 @@ export async function joinVoiceRoom(
     }
     try {
       await peer.pc.addIceCandidate(new RTCIceCandidate(candidate));
-    } catch {
-      // Candidates may be obsolete after a transient peer reconnect.
+    } catch (error) {
+      rtcLog("remote ICE candidate rejected", { uid: peer.uid, message: error instanceof Error ? error.message : String(error), signalingState: peer.pc.signalingState, iceConnectionState: peer.pc.iceConnectionState });
     }
   }
 
@@ -287,12 +359,14 @@ export async function joinVoiceRoom(
     peer: PeerState,
     offer: RTCSessionDescriptionInit,
   ) {
-    if (peer.remoteDescriptionSet || !peer.active) return;
-    peer.remoteDescriptionSet = true;
+    if (peer.remoteDescriptionSet || peer.settingRemoteDescription || !peer.active) return;
+    peer.settingRemoteDescription = true;
     peer.sessionCreated = true;
     watchCandidates(peer);
     try {
       await peer.pc.setRemoteDescription(new RTCSessionDescription(offer));
+      peer.remoteDescriptionSet = true;
+      peer.settingRemoteDescription = false;
       await flushRemoteCandidates(peer);
       const answer = await peer.pc.createAnswer();
       await peer.pc.setLocalDescription(answer);
@@ -302,6 +376,7 @@ export async function joinVoiceRoom(
       });
       await flushLocalCandidates(peer);
     } catch (error) {
+      peer.settingRemoteDescription = false;
       peer.remoteDescriptionSet = false;
       if (active)
         callbacks.onError(
@@ -335,6 +410,19 @@ export async function joinVoiceRoom(
     );
   }
 
+  function scheduleConnectionRetry() {
+    if (!active || restartTimer !== undefined) return;
+    restartTimer = window.setTimeout(() => {
+      restartTimer = undefined;
+      if ([...peers.values()].some((peer) => peer.pc.connectionState === "failed" || peer.pc.connectionState === "disconnected" || peer.pc.iceConnectionState === "failed")) {
+        void retryConnections().catch((error) => {
+          rtcLog("automatic ICE restart failed", { message: error instanceof Error ? error.message : String(error) });
+          if (active) callbacks.onError("A conexão caiu. Tente reconectar à sala.");
+        });
+      }
+    }, 3500);
+  }
+
   function listenToAnswer(peer: PeerState) {
     peer.stopSession = onSnapshot(
       peer.sessionRef,
@@ -344,16 +432,22 @@ export async function joinVoiceRoom(
         if (
           !answer ||
           typeof answer.sdp !== "string" ||
-          peer.remoteDescriptionSet
+          peer.remoteDescriptionSet ||
+          peer.settingRemoteDescription
         )
           return;
-        peer.remoteDescriptionSet = true;
+        peer.settingRemoteDescription = true;
         void peer.pc
           .setRemoteDescription(
             new RTCSessionDescription(answer as RTCSessionDescriptionInit),
           )
-          .then(() => flushRemoteCandidates(peer))
+          .then(async () => {
+            peer.remoteDescriptionSet = true;
+            peer.settingRemoteDescription = false;
+            await flushRemoteCandidates(peer);
+          })
           .catch((error) => {
+            peer.settingRemoteDescription = false;
             peer.remoteDescriptionSet = false;
             if (active)
               callbacks.onError(
@@ -393,12 +487,19 @@ export async function joinVoiceRoom(
       "rtcSessions",
       sessionKey,
     );
-    const pc = new RTCPeerConnection(STUN_SERVERS);
+    const configuration = rtcConfiguration();
+    rtcLog("peer created", { remoteUid: remote.uid, iceServers: configuration.iceServers?.map((server) => server.urls), turnConfigured: Boolean(configuration.iceServers?.some((server) => (Array.isArray(server.urls) ? server.urls : [server.urls]).some((url) => String(url).startsWith("turn")))) });
+    const pc = new RTCPeerConnection(configuration);
+    // Reserve the video m-line before the initial offer; camera/screen replaceTrack stays negotiated.
     const videoSender = pc.addTransceiver("video", {
       direction: "sendrecv",
     }).sender;
-    for (const track of microphone.getAudioTracks())
-      pc.addTrack(track, microphone);
+    const microphoneTracks = microphone.getAudioTracks();
+    if (microphoneTracks.length) {
+      for (const track of microphoneTracks) pc.addTrack(track, microphone);
+    } else {
+      pc.addTransceiver("audio", { direction: "recvonly" });
+    }
     const initialVideo =
       screen?.getVideoTracks()[0] ?? camera?.getVideoTracks()[0] ?? null;
     if (initialVideo) {
@@ -423,34 +524,49 @@ export async function joinVoiceRoom(
       active: true,
       sessionCreated: false,
       remoteDescriptionSet: false,
+      settingRemoteDescription: false,
       localCandidates: [],
       remoteCandidates: [],
       seenCandidates: new Set(),
     };
     peers.set(remote.uid, peer);
     pc.ontrack = (event) => {
-      const track = event.track;
-      if (
-        !peer.remoteStream
-          .getTracks()
-          .some((currentTrack) => currentTrack.id === track.id)
-      ) {
-        peer.remoteStream.addTrack(track);
+      const tracks = event.streams[0]?.getTracks() ?? [event.track];
+      for (const track of tracks) {
+        if (!peer.remoteStream.getTracks().some((currentTrack) => currentTrack.id === track.id)) {
+          peer.remoteStream.addTrack(track);
+        }
+        track.onended = () => {
+          peer.remoteStream.removeTrack(track);
+          const liveTracksRemain = peer.remoteStream.getTracks().some((item) => item.readyState === "live");
+          callbacks.onRemoteStream(remote.uid, liveTracksRemain ? peer.remoteStream : null);
+        };
       }
+      rtcLog("remote track received", {
+        uid: remote.uid,
+        streamCount: event.streams.length,
+        tracks: peer.remoteStream.getTracks().map((track) => ({ kind: track.kind, readyState: track.readyState, muted: track.muted })),
+      });
       callbacks.onRemoteStream(remote.uid, peer.remoteStream);
-      track.onended = () =>
-        callbacks.onRemoteStream(remote.uid, peer.remoteStream);
     };
     pc.onicecandidate = (event) => {
       if (event.candidate) void sendCandidate(peer, event.candidate.toJSON());
     };
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "failed" && active) {
-        callbacks.onError(
-          "A conexão direta falhou. Algumas redes exigem um servidor TURN.",
-        );
-      }
+    const logPeerState = () => {
+      callbacks.onPeerState?.(remote.uid, { connectionState: pc.connectionState, iceConnectionState: pc.iceConnectionState });
+      rtcLog("peer state", {
+        uid: remote.uid,
+        connectionState: pc.connectionState,
+        iceConnectionState: pc.iceConnectionState,
+        iceGatheringState: pc.iceGatheringState,
+        signalingState: pc.signalingState,
+        localTracks: pc.getSenders().flatMap((sender) => sender.track ? [{ kind: sender.track.kind, readyState: sender.track.readyState }] : []),
+        remoteTracks: peer.remoteStream.getTracks().map((track) => ({ kind: track.kind, readyState: track.readyState, muted: track.muted })),
+      });
+      if (["failed", "disconnected"].includes(pc.connectionState) || ["failed", "disconnected"].includes(pc.iceConnectionState)) scheduleConnectionRetry();
     };
+    pc.onconnectionstatechange = logPeerState;
+    pc.oniceconnectionstatechange = logPeerState;
 
     if (offerer) {
       try {
@@ -490,59 +606,80 @@ export async function joinVoiceRoom(
     peer.stopCandidates?.();
     peer.pc.ontrack = null;
     peer.pc.onicecandidate = null;
+    peer.pc.onconnectionstatechange = null;
+    peer.pc.oniceconnectionstatechange = null;
     peer.pc.close();
     callbacks.onRemoteStream(uid, null);
     if (removeSession && peer.sessionCreated)
       void clearSession(peer.sessionRef);
   }
 
+  async function retryConnections() {
+    if (!active || restartingConnections || Date.now() - lastRestartAt < 4500) return;
+    restartingConnections = true;
+    lastRestartAt = Date.now();
+    try {
+      sessionId = crypto.randomUUID();
+      await updatePresence({ sessionId });
+      const remoteParticipants = latestParticipants.filter((item) => item.uid !== user.uid);
+      for (const uid of [...peers.keys()]) await disposePeer(uid, true);
+      for (const remote of remoteParticipants) await createPeer(remote);
+      rtcLog("ICE session restarted", { sessionId, peers: remoteParticipants.length });
+    } finally {
+      restartingConnections = false;
+    }
+  }
+
+  function publishParticipants(raw: VoiceParticipant[]) {
+    if (!active) return;
+    const participants = freshVoiceParticipants(raw);
+    latestParticipants = participants;
+    rtcLog("presence snapshot", { room: `${serverId}/${channelId}`, count: participants.length, uids: participants.map((item) => item.uid) });
+    callbacks.onParticipants(participants);
+    const currentPeers = new Map(participants.map((item) => [item.uid, item]));
+    for (const [uid, peer] of peers) {
+      const currentRemote = currentPeers.get(uid);
+      if (!currentRemote || currentRemote.sessionId !== peer.sessionId) void disposePeer(uid, true);
+    }
+    for (const remote of participants) {
+      if (remote.uid !== user.uid && !peers.has(remote.uid)) void createPeer(remote);
+    }
+  }
+
   try {
-    const presence = await onDisconnect(participantRef);
-    await presence.remove();
-    disconnect = presence;
-    await set(participantRef, currentParticipant);
+    await setDoc(rosterRef, {
+      ...currentParticipant,
+      joinedAt: serverTimestamp(),
+      lastSeen: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     microphone.getTracks().forEach((track) => track.stop());
-    await disconnect?.cancel().catch(() => undefined);
-    throw new Error(
-      "As regras do Realtime Database ainda não permitem presença de voz. Publique database.rules.json.",
-    );
+    const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
+    console.error("[Vorelio] Firestore voice roster write failed", { code, message: error instanceof Error ? error.message : String(error), serverId, channelId, uid: user.uid });
+    throw new Error("Não foi possível registrar sua presença. Verifique as Firestore Rules do canal.");
   }
   callbacks.onLocalStream(buildPreview(microphone, camera, screen));
-  participantsStop = onValue(
-    participantsRef,
-    (snapshot) => {
-      if (!active) return;
-      const value = snapshot.val() as Record<string, VoiceParticipant> | null;
-      const participants = Object.values(value ?? {}).filter(
-        (item) =>
-          item &&
-          typeof item.uid === "string" &&
-          typeof item.sessionId === "string",
-      );
-      callbacks.onParticipants(participants);
-      const currentPeers = new Map(
-        participants.map((item) => [item.uid, item]),
-      );
-      for (const [uid, peer] of peers) {
-        const currentRemote = currentPeers.get(uid);
-        if (!currentRemote || currentRemote.sessionId !== peer.sessionId) {
-          void disposePeer(uid, true);
-        }
-      }
-      for (const remote of participants) {
-        if (remote.uid !== user.uid && !peers.has(remote.uid))
-          void createPeer(remote);
-      }
-    },
+  const rosterQuery = query(rosterCollection, orderBy("joinedAt", "asc"));
+  participantsStop = onSnapshot(
+    rosterQuery,
+    (snapshot) => publishParticipants(normalizeVoiceParticipants(snapshot.docs.map((item) => ({ uid: item.id, ...item.data({ serverTimestamps: "estimate" }) })))),
     (error) => {
-      if (active)
-        callbacks.onError(
-          "Não foi possível acompanhar as pessoas na sala de voz.",
-        );
-      console.warn("Vorelio voice presence listener failed", error);
+      if (active) {
+        if (callbacks.onPresenceError) callbacks.onPresenceError(error);
+        else callbacks.onError("Não foi possível acompanhar as pessoas na sala de voz.");
+      }
+      console.error("[Vorelio] Firestore voice roster listener failed", { code: "code" in error ? String((error as Error & { code?: unknown }).code ?? "unknown") : "unknown", message: error.message, serverId, channelId });
     },
   );
+  heartbeatTimer = window.setInterval(() => {
+    if (!active) return;
+    void updateDoc(rosterRef, { lastSeen: serverTimestamp(), updatedAt: serverTimestamp() }).catch((error: unknown) => {
+      if (active) callbacks.onPresenceError?.(error);
+      rtcLog("voice roster heartbeat failed", { message: error instanceof Error ? error.message : String(error), serverId, channelId });
+    });
+  }, 20_000);
+  staleTimer = window.setInterval(() => publishParticipants(latestParticipants), 10_000);
 
   async function stopScreenShare() {
     if (!active || !screen) return;
@@ -565,11 +702,22 @@ export async function joinVoiceRoom(
 
   return {
     localStream: buildPreview(microphone, camera, screen),
+    receiveOnly: options.receiveOnly === true,
     async setMuted(nextMuted: boolean) {
       muted = nextMuted;
       microphone.getAudioTracks().forEach((track) => (track.enabled = !muted));
-      await updatePresence({ muted });
+      await updatePresence({ muted, ...(muted ? { speaking: false } : {}) });
     },
+    async setDeafened(nextDeafened: boolean) {
+      deafened = nextDeafened;
+      await updatePresence({ deafened });
+    },
+    async setSpeaking(nextSpeaking: boolean) {
+      if (speaking === nextSpeaking) return;
+      speaking = nextSpeaking;
+      await updatePresence({ speaking });
+    },
+    retryConnections,
     async setCameraEnabled(enabled: boolean) {
       if (enabled && !camera) {
         camera = await navigator.mediaDevices.getUserMedia({
@@ -605,15 +753,20 @@ export async function joinVoiceRoom(
       if (!screenTrack)
         throw new Error("A captura de tela não retornou vídeo.");
       screenTrack.onended = () => void stopScreenShare();
-      await Promise.all(
-        [...peers.values()].map((peer) =>
-          peer.videoSender.replaceTrack(screenTrack),
-        ),
-      );
-      await updatePresence({ sharingScreen: true });
-      callbacks.onScreenShare?.(screen);
-      callbacks.onLocalStream(buildPreview(microphone, camera, screen));
-      return screen;
+      try {
+        await Promise.all([...peers.values()].map((peer) => peer.videoSender.replaceTrack(screenTrack)));
+        await updatePresence({ sharingScreen: true });
+        callbacks.onScreenShare?.(screen);
+        callbacks.onLocalStream(buildPreview(microphone, camera, screen));
+        return screen;
+      } catch (error) {
+        const failed = screen;
+        screen = null;
+        failed?.getTracks().forEach((track) => { track.onended = null; track.stop(); });
+        callbacks.onScreenShare?.(null);
+        await Promise.all([...peers.values()].map((peer) => peer.videoSender.replaceTrack(camera?.getVideoTracks()[0] ?? null).catch(() => undefined)));
+        throw error;
+      }
     },
     stopScreenShare,
     async setQuality(quality: "low" | "balanced" | "high") {
@@ -630,9 +783,11 @@ export async function joinVoiceRoom(
     async leave() {
       if (!active) return;
       active = false;
+      if (restartTimer !== undefined) window.clearTimeout(restartTimer);
+      if (heartbeatTimer !== undefined) window.clearInterval(heartbeatTimer);
+      if (staleTimer !== undefined) window.clearInterval(staleTimer);
       participantsStop?.();
-      await disconnect?.cancel().catch(() => undefined);
-      await remove(participantRef).catch(() => undefined);
+      await deleteDoc(rosterRef).catch(() => undefined);
       await Promise.all([...peers.keys()].map((uid) => disposePeer(uid, true)));
       microphone.getTracks().forEach((track) => track.stop());
       camera?.getTracks().forEach((track) => track.stop());
@@ -644,7 +799,6 @@ export async function joinVoiceRoom(
         screen = null;
       }
       callbacks.onLocalStream(new MediaStream());
-      callbacks.onParticipants([]);
     },
   };
 }

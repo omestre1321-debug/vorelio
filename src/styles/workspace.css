@@ -323,8 +323,7 @@
 }
 .channel-item {
   position: relative;
-  display: flex;
-  align-items: center;
+  display: block;
   min-height: 36px;
   border: 1px solid transparent;
   border-radius: 8px;
@@ -341,6 +340,11 @@
   border-color: rgb(var(--accent-rgb) / 20%);
   background: rgb(var(--accent-rgb) / 12%);
   color: var(--text);
+}
+.channel-item__main {
+  display: flex;
+  align-items: center;
+  min-height: 35px;
 }
 .channel-select {
   display: flex;
@@ -399,6 +403,32 @@
   background: #ffffff0d;
   color: var(--text);
 }
+.voice-channel-people-loading { padding: 0 var(--space-2) var(--space-2) calc(var(--space-6) + var(--space-2)); }
+.voice-channel-people-loading i { display: block; height: 24px; border-radius: 6px; background: linear-gradient(100deg, var(--surface-1), var(--surface-2), var(--surface-1)); background-size: 220% 100%; animation: avatar-shimmer 1.4s ease-in-out infinite; }
+.voice-channel-people {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: 0 var(--space-2) var(--space-2) calc(var(--space-6) + var(--space-2));
+}
+.voice-channel-person {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 28px;
+  padding: var(--space-1);
+  border-radius: 7px;
+  color: var(--text-muted);
+}
+.voice-channel-person--speaking { background: rgb(var(--success-rgb) / 6%); color: var(--success); }
+.voice-channel-person__name { min-width: 0; flex: 1; overflow: hidden; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
+.voice-channel-person svg { flex: none; }
+.voice-channel-watch { display: inline-flex; align-items: center; gap: var(--space-1); padding: var(--space-1); border: 1px solid var(--border); border-radius: 6px; background: var(--surface-2); color: var(--text-soft); font-size: 8px; cursor: pointer; }
+.voice-channel-watch:hover { border-color: var(--accent); color: var(--text); }
+.voice-channel-roster-error { display: flex; align-items: center; gap: var(--space-1); padding: 0 var(--space-2) var(--space-2) calc(var(--space-6) + var(--space-2)); color: var(--danger); font-size: 8px; }
+.voice-channel-roster-error span { min-width: 0; flex: 1; }
+.voice-channel-roster-error button { border: 1px solid var(--border); border-radius: 5px; background: var(--surface-2); color: var(--text-soft); font-size: 8px; }
 .mini-menu {
   position: absolute;
   z-index: 20;
@@ -1135,6 +1165,7 @@
   color: var(--text-muted);
   font-size: 8px;
 }
+.message-meta .message-delivery-status { color: var(--text-muted); }
 .member-owner-tag {
   padding: var(--space-1) var(--space-1);
   border-radius: 4px;
@@ -1409,11 +1440,20 @@
   place-items: center;
   width: 22px;
   height: 22px;
-  margin-left: auto;
   border-radius: 5px;
   background: transparent;
   color: inherit;
   cursor: pointer;
+}
+.chat-error .chat-error__retry {
+  width: auto;
+  height: auto;
+  margin-left: auto;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid rgb(var(--danger-rgb) / 24%);
+  color: var(--text-soft);
+  font-size: 9px;
+  white-space: nowrap;
 }
 .jump-to-latest {
   position: absolute;

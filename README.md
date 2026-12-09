@@ -9,7 +9,7 @@
 - ID público imutável de 8 caracteres, pedidos de amizade, amigos/online/pendentes/bloqueados, presença social e DMs com não lidas, visto, respostas, edição e anexos compactados.
 - Servidores, ícones, categorias/canais, convites e entrada por convite.
 - Chat Firestore em tempo real com paginação, resposta, edição/exclusão, reações, menções, indicador de digitação e anexos pequenos.
-- Voz, câmera e compartilhamento de tela P2P com WebRTC, sinalização Firestore e presença efêmera no Realtime Database; limite inicial de cinco participantes.
+- Voz, câmera e compartilhamento de tela P2P com WebRTC, sinalização Firestore e lista de participantes em tempo real no Firestore; heartbeat de 20 s expira participantes inativos em 60 s. Limite inicial de cinco pessoas.
 - Quatro colunas no desktop e navegação adaptada para celular.
 - Rules de Firestore e Realtime Database, Hosting para SPA e workflow GitHub Pages.
 
@@ -38,11 +38,11 @@ servers/{serverId}
     messages/{messageId}                          # texto, mentions, data URLs compactas
       reactions/{uid_emoji}
     typing/{uid}                                   # presença transitória com expiração
+    voiceParticipants/{uid}                        # roster da sala, heartbeat e estados de mídia
   invites/{code}                                  # expiração e limite de usos
 dmConversations/{uidMenor}~{uidMaior}              # conversa direta e unreadCounts
   messages/{messageId}                            # texto, resposta e anexos compactados
 RTDB /status/{uid}                                # online/offline + lastChanged
-RTDB /voiceRooms/{serverId}/{channelId}/participants/{uid} # presença e estados de mídia
 ```
 
 `firestore.indexes.json` inclui índices compostos para pedidos recebidos/enviados e a lista de DMs. As Rules restringem perfil, pedidos, amizades, bloqueios e DMs; consulte `docs/social-data-model.md`.
@@ -65,8 +65,8 @@ Abra `http://localhost:5173`. Se `.env` estiver incompleto, a tela orienta conec
 
 Rules incluídas:
 
-- `firestore.rules` — perfis/IDs públicos, amizades, bloqueios, DMs, membership/cargos, convites, canais, mensagens, menções, reações, typing e signaling WebRTC (SDP/ICE).
-- `database.rules.json` — status próprio em `/status/{uid}` e presença de voz vinculada ao UID em `/voiceRooms/.../participants/{uid}`.
+- `firestore.rules` — perfis/IDs públicos, amizades, bloqueios, DMs, roster de voz por membro/canal, membership/cargos, convites, mensagens, menções, reações, typing e signaling WebRTC (SDP/ICE).
+- `database.rules.json` — status próprio em `/status/{uid}`. A presença de salas migrou para Firestore com heartbeat; o caminho antigo RTDB não é mais usado pelo cliente.
 
 O Firebase Storage foi removido do `firebase.json` e o site não faz chamadas ao Storage. As Rules e os índices do Firestore/RTDB **precisam ser aplicados ao projeto** para habilitar servidores, amigos, DMs, voz, vídeo e compartilhamento. Para as estruturas sociais, use também `firebase deploy --only firestore:rules,firestore:indexes` conforme `docs/social-data-model.md`. Para voz, o domínio deve estar em HTTPS (GitHub Pages já oferece isso), o navegador precisa permitir microfone/tela e as novas Rules devem estar publicadas. Para implantá-las com Firebase CLI autorizado:
 
@@ -91,6 +91,7 @@ Os valores públicos Firebase ficam nas **Actions Variables** (não precisam ser
 - `VITE_FIREBASE_APP_ID`
 - `VITE_FIREBASE_DATABASE_URL`
 - `VITE_FIREBASE_APPCHECK_SITE_KEY` (opcional, para App Check)
+- `VITE_RTC_TURN_URLS`, `VITE_RTC_TURN_USERNAME`, `VITE_RTC_TURN_CREDENTIAL` (opcionais; credenciais TURN no cliente ficam visíveis no bundle, use credenciais temporárias/restritas)
 
 Ao atualizar variáveis, execute novamente o workflow **Build and deploy Vorelio to GitHub Pages**. O `.env` local e `.firebaserc` estão ignorados pelo Git.
 

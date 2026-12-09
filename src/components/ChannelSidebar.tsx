@@ -1,9 +1,11 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
   Headphones,
   Hash,
+  MicOff,
+  MonitorUp,
   LogOut,
   MoreHorizontal,
   Plus,
@@ -14,6 +16,7 @@ import {
 import { Avatar } from "./Avatar";
 import { AvatarWithStatus } from "./AvatarWithStatus";
 import { PublicIdCopy } from "./ui/PublicIdCopy";
+import { subscribeVoiceRoomParticipants, type VoiceParticipant } from "../services/voice";
 import { isChannelItemActive, isServerRailActive, type WorkspaceView } from "../utils/workspaceView";
 import type {
   Channel,
@@ -35,6 +38,7 @@ interface Props {
   profile: ServerMember["profile"];
   currentPresence: LivePresence;
   onSelectChannel: (channel: Channel) => void;
+  onWatchScreen: (channel: Channel) => void;
   onSelectServer: (server: Server) => void;
   onCreateServer: () => void;
   onCreateChannel: (categoryId: string | null) => void;
@@ -62,15 +66,37 @@ export function ChannelSidebar(props: Props) {
     role,
     categories,
     channels,
+    members,
     view,
     profile,
     currentPresence,
   } = props;
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [menu, setMenu] = useState<string | null>(null);
+  const [voiceParticipants, setVoiceParticipants] = useState<Record<string, VoiceParticipant[]>>({});
+  const [voiceRosterLoaded, setVoiceRosterLoaded] = useState<Set<string>>(() => new Set());
+  const [voiceRoomErrors, setVoiceRoomErrors] = useState<Record<string, string>>({});
+  const [voiceRetryVersion, setVoiceRetryVersion] = useState(0);
   const canManage =
     role === "owner" || role === "admin" || role === "moderator";
   const canManageServer = role === "owner" || role === "admin";
+  const voiceChannelKey = useMemo(() => channels.filter((channel) => channel.type !== "text").map((channel) => channel.id).sort().join("|"), [channels]);
+  useEffect(() => {
+    setVoiceParticipants({});
+    setVoiceRosterLoaded(new Set());
+    setVoiceRoomErrors({});
+    const voiceChannels = channels.filter((channel) => channel.type !== "text");
+    const stops = voiceChannels.map((channel) => subscribeVoiceRoomParticipants(server.id, channel.id, (participants) => {
+      setVoiceParticipants((current) => ({ ...current, [channel.id]: participants }));
+      setVoiceRosterLoaded((current) => new Set(current).add(channel.id));
+      setVoiceRoomErrors((current) => { const next = { ...current }; delete next[channel.id]; return next; });
+    }, (issue) => {
+      console.error("[Vorelio] Firestore voice roster listener failed", { code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown", message: issue.message, serverId: server.id, channelId: channel.id });
+      setVoiceRosterLoaded((current) => new Set(current).add(channel.id));
+      setVoiceRoomErrors((current) => ({ ...current, [channel.id]: "Não foi possível carregar as pessoas nesta sala." }));
+    }));
+    return () => stops.forEach((stop) => stop());
+  }, [server.id, voiceChannelKey, voiceRetryVersion]);
   function toggle(id: string) {
     setCollapsed((current) => {
       const next = new Set(current);
@@ -80,81 +106,41 @@ export function ChannelSidebar(props: Props) {
   }
   function channelRow(channel: Channel) {
     const active = isChannelItemActive(view, server.id, channel.id);
-    const Icon =
-      channel.type === "text"
-        ? Hash
-        : channel.type === "voice"
-          ? Headphones
-          : Radio;
+    const Icon = channel.type === "text" ? Hash : channel.type === "voice" ? Headphones : Radio;
+    const roomPeople = channel.type === "text" ? [] : voiceParticipants[channel.id] ?? [];
+    const roomError = voiceRoomErrors[channel.id];
     return (
-      <div
-        key={channel.id}
-        className={`channel-item ${active ? "channel-item-active" : ""}`}
-      >
-        <button
-          className="channel-select"
-          aria-current={active ? "page" : undefined}
-          onClick={() => props.onSelectChannel(channel)}
-        >
-          <Icon size={15} />
-          <span>{channel.name}</span>
-          {channel.type !== "text" && (
-            <span
-              className="channel-preview-tag"
-              title="Voz e transmissão de tela via WebRTC"
-            >
-              {channel.type === "voice" ? "voz P2P" : "tela P2P"}
-            </span>
-          )}
-        </button>
-        {canManage && (
-          <div className="channel-menu-wrap">
-            <button
-              className="channel-more"
-              aria-label={`Opções de ${channel.name}`}
-              onClick={() => setMenu(menu === channel.id ? null : channel.id)}
-            >
-              <MoreHorizontal size={14} />
-            </button>
-            {menu === channel.id && (
-              <div className="mini-menu">
-                <button
-                  onClick={() => {
-                    props.onEditChannel(channel);
-                    setMenu(null);
-                  }}
-                >
-                  Renomear
-                </button>
-                <button
-                  onClick={() => {
-                    props.onMoveChannel(channel, -1);
-                    setMenu(null);
-                  }}
-                >
-                  Mover para cima
-                </button>
-                <button
-                  onClick={() => {
-                    props.onMoveChannel(channel, 1);
-                    setMenu(null);
-                  }}
-                >
-                  Mover para baixo
-                </button>
-                <button
-                  className="menu-danger"
-                  onClick={() => {
-                    props.onDeleteChannel(channel);
-                    setMenu(null);
-                  }}
-                >
-                  Excluir canal
-                </button>
-              </div>
-            )}
-          </div>
-        )}
+      <div key={channel.id} className={`channel-item ${active ? "channel-item-active" : ""} ${channel.type !== "text" ? "channel-item--voice" : ""}`}>
+        <div className="channel-item__main">
+          <button className="channel-select" aria-current={active ? "page" : undefined} onClick={() => props.onSelectChannel(channel)}>
+            <Icon size={15} />
+            <span>{channel.name}</span>
+            {channel.type !== "text" && <span className="channel-preview-tag" title="Voz e transmissão de tela via WebRTC">{channel.type === "voice" ? "voz P2P" : "tela P2P"}</span>}
+          </button>
+          {canManage && <div className="channel-menu-wrap">
+            <button className="channel-more" aria-label={`Opções de ${channel.name}`} onClick={() => setMenu(menu === channel.id ? null : channel.id)}><MoreHorizontal size={14} /></button>
+            {menu === channel.id && <div className="mini-menu">
+              <button onClick={() => { props.onEditChannel(channel); setMenu(null); }}>Renomear</button>
+              <button onClick={() => { props.onMoveChannel(channel, -1); setMenu(null); }}>Mover para cima</button>
+              <button onClick={() => { props.onMoveChannel(channel, 1); setMenu(null); }}>Mover para baixo</button>
+              <button className="menu-danger" onClick={() => { props.onDeleteChannel(channel); setMenu(null); }}>Excluir canal</button>
+            </div>}
+          </div>}
+        </div>
+        {channel.type !== "text" && !roomError && !voiceRosterLoaded.has(channel.id) && <div className="voice-channel-people-loading" aria-label="Carregando pessoas"><i /></div>}
+        {channel.type !== "text" && roomError && <div className="voice-channel-roster-error" role="alert"><span>{roomError}</span><button type="button" onClick={() => setVoiceRetryVersion((value) => value + 1)}>Tentar novamente</button></div>}
+        {channel.type !== "text" && !roomError && voiceRosterLoaded.has(channel.id) && roomPeople.length > 0 && <div className="voice-channel-people" aria-label={`${roomPeople.length} pessoas conectadas`}>
+          {roomPeople.map((participant) => {
+            const member = members.find((item) => item.uid === participant.uid);
+            return <div className={`voice-channel-person ${participant.speaking && !participant.muted ? "voice-channel-person--speaking" : ""}`} key={`${participant.uid}:${participant.sessionId}`}>
+              <AvatarWithStatus path={member?.profile?.avatarDataUrl} name={member?.profile?.displayName ?? participant.displayName} seed={participant.uid} size="sm" presence={member?.presence ?? "offline"} ringColor="var(--surface-1)" />
+              <span className="voice-channel-person__name">{member?.profile?.displayName ?? participant.displayName}</span>
+              {participant.muted && <MicOff size={12} aria-label="Microfone desligado" />}
+              {participant.deafened && <Headphones size={12} aria-label="Áudio desativado" />}
+              {participant.sharingScreen && <button type="button" className="voice-channel-watch" title="Abrir sala para assistir" onClick={() => props.onWatchScreen(channel)}><MonitorUp size={12} />Assistir</button>}
+            </div>;
+          })}
+        </div>}
       </div>
     );
   }

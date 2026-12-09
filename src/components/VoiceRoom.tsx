@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AudioLines,
   Camera,
@@ -14,16 +14,21 @@ import {
   ScreenShare,
   ShieldCheck,
   Signal,
+  AlertCircle,
+  LoaderCircle,
+  RotateCcw,
   Users,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { Avatar } from "./Avatar";
+import { AvatarWithStatus } from "./AvatarWithStatus";
 import { Badge } from "./ui/Badge";
 import { Button } from "./ui/Button";
 import { Select } from "./ui/Select";
 import {
   joinVoiceRoom,
+  subscribeVoiceRoomParticipants,
+  type VoicePeerState,
   type VoiceParticipant,
   type VoiceRoomSession,
 } from "../services/voice";
@@ -129,6 +134,8 @@ export function VoiceRoom({
   currentPresence,
   members,
   onOpenMembers,
+  autoWatchScreen,
+  onAutoWatchConsumed,
 }: {
   serverId: string;
   channel: Channel;
@@ -137,19 +144,31 @@ export function VoiceRoom({
   currentPresence: LivePresence;
   members: ServerMember[];
   onOpenMembers: () => void;
+  autoWatchScreen: boolean;
+  onAutoWatchConsumed: () => void;
 }) {
   const stage = channel.type === "stage";
   const [participants, setParticipants] = useState<VoiceParticipant[]>([]);
+  const [participantLoading, setParticipantLoading] = useState(true);
+  const [participantError, setParticipantError] = useState("");
+  const [presenceRetry, setPresenceRetry] = useState(0);
+  const [peerStates, setPeerStates] = useState<Record<string, VoicePeerState>>({});
+  const [roomNotice, setRoomNotice] = useState("");
   const [remoteStreams, setRemoteStreams] = useState<
     Record<string, MediaStream>
   >({});
+  const [remoteStreamVersion, setRemoteStreamVersion] = useState(0);
   const [localStream, setLocalStream] = useState<MediaStream | null>(null);
   const [session, setSession] = useState<VoiceRoomSession | null>(null);
   const [joining, setJoining] = useState(false);
   const [muted, setMuted] = useState(false);
+  const [receiveOnly, setReceiveOnly] = useState(false);
   const [deafened, setDeafened] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [screenStream, setScreenStream] = useState<MediaStream | null>(null);
+  const [screenReady, setScreenReady] = useState(false);
+  const [screenPlaybackError, setScreenPlaybackError] = useState("");
+  const [screenPlayAttempt, setScreenPlayAttempt] = useState(0);
   const [quality, setQuality] = useState<"low" | "balanced" | "high">(
     "balanced",
   );
@@ -161,14 +180,126 @@ export function VoiceRoom({
   const sessionRef = useRef<VoiceRoomSession | null>(null);
   const mountedRef = useRef(true);
   const screenFrameRef = useRef<HTMLDivElement>(null);
+  const screenVideoRef = useRef<HTMLVideoElement>(null);
+  const participantIdsRef = useRef<Set<string> | null>(null);
+  const participantNamesRef = useRef<Map<string, string>>(new Map());
+  const autoWatchHandledRef = useRef(false);
+  const roomNoticeTimer = useRef<number | undefined>(undefined);
   const hideControlsTimer = useRef<number | undefined>(undefined);
-  const activeSpeakers = useActiveSpeakers(remoteStreams, audioContext);
+  const analyzedStreams = useMemo(() => localStream ? { ...remoteStreams, [userId]: localStream } : remoteStreams, [remoteStreams, localStream, userId]);
+  const activeSpeakers = useActiveSpeakers(analyzedStreams, audioContext);
   const remoteScreenOwner = participants.find(
     (participant) => participant.sharingScreen && participant.uid !== userId,
   );
+  const remoteScreenOwnerName = remoteScreenOwner
+    ? members.find((member) => member.uid === remoteScreenOwner.uid)?.profile?.displayName ?? remoteScreenOwner.displayName
+    : "";
   const activeScreenStream =
     screenStream ??
     (remoteScreenOwner ? (remoteStreams[remoteScreenOwner.uid] ?? null) : null);
+  const handleParticipants = useCallback((next: VoiceParticipant[]) => {
+    const previousIds = participantIdsRef.current;
+    const nextIds = new Set(next.map((participant) => participant.uid));
+    if (previousIds) {
+      const arrived = next.find((participant) => participant.uid !== userId && !previousIds.has(participant.uid));
+      const departedUid = [...previousIds].find((uid) => uid !== userId && !nextIds.has(uid));
+      const departedName = departedUid ? participantNamesRef.current.get(departedUid) : undefined;
+      if (arrived || departedUid) {
+        setRoomNotice(arrived ? `${arrived.displayName} entrou na sala.` : `${departedName ?? "Uma pessoa"} saiu da sala.`);
+        if (roomNoticeTimer.current) window.clearTimeout(roomNoticeTimer.current);
+        roomNoticeTimer.current = window.setTimeout(() => setRoomNotice(""), 3500);
+      }
+    }
+    participantIdsRef.current = nextIds;
+    participantNamesRef.current = new Map(next.map((participant) => [participant.uid, participant.displayName]));
+    setParticipants(next);
+    setParticipantLoading(false);
+    setParticipantError("");
+  }, [userId]);
+  useEffect(() => {
+    setParticipantLoading(true);
+    setParticipantError("");
+    let received = false;
+    const timer = window.setTimeout(() => {
+      if (!received && participantIdsRef.current === null) {
+        setParticipantLoading(false);
+        setParticipantError("A lista de pessoas demorou para responder.");
+      }
+    }, 12000);
+    try {
+      const stop = subscribeVoiceRoomParticipants(serverId, channel.id, (items) => {
+        received = true;
+        window.clearTimeout(timer);
+        handleParticipants(items);
+      }, (issue) => {
+        console.error("[Vorelio] Voice roster subscription failed", { code: "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "unknown") : "unknown", message: issue.message, serverId, channelId: channel.id });
+        window.clearTimeout(timer);
+        setParticipantError("Não foi possível carregar as pessoas da sala.");
+        setParticipantLoading(false);
+      });
+      return () => { window.clearTimeout(timer); stop(); };
+    } catch (issue) {
+      window.clearTimeout(timer);
+      console.error("[Vorelio] Voice roster subscription setup failed", issue);
+      setParticipantError("Não foi possível carregar as pessoas da sala.");
+      setParticipantLoading(false);
+      return;
+    }
+  }, [serverId, channel.id, handleParticipants, presenceRetry]);
+  useEffect(() => {
+    if (!roomNotice) return;
+    return () => { if (roomNoticeTimer.current) window.clearTimeout(roomNoticeTimer.current); };
+  }, [roomNotice]);
+  useEffect(() => {
+    const video = screenVideoRef.current;
+    if (!activeScreenStream || !video) {
+      setScreenReady(false);
+      setScreenPlaybackError("");
+      return;
+    }
+    setScreenReady(false);
+    setScreenPlaybackError("");
+    video.srcObject = activeScreenStream;
+    const snapshot = (event: string) => {
+      const state = { event, readyState: video.readyState, videoWidth: video.videoWidth, videoHeight: video.videoHeight, trackCount: activeScreenStream.getTracks().length };
+      let debug = import.meta.env.DEV;
+      try { debug ||= localStorage.getItem("vorelio-rtc-debug") === "1"; } catch { /* debug storage unavailable */ }
+      if (debug) console.debug("[Vorelio RTC] screen video", state);
+    };
+    const markReady = (event: string) => {
+      snapshot(event);
+      if (video.videoWidth > 0 && video.videoHeight > 0) {
+        setScreenReady(true);
+        setScreenPlaybackError("");
+      }
+    };
+    const onMetadata = () => markReady("loadedmetadata");
+    const onData = () => markReady("loadeddata");
+    const onPlaying = () => markReady("playing");
+    const onError = () => {
+      snapshot("error");
+      setScreenPlaybackError("Não foi possível exibir a transmissão.");
+    };
+    video.addEventListener("loadedmetadata", onMetadata);
+    video.addEventListener("loadeddata", onData);
+    video.addEventListener("playing", onPlaying);
+    video.addEventListener("error", onError);
+    const play = () => video.play().then(() => snapshot("play-resolved")).catch((issue: unknown) => {
+      snapshot("play-rejected");
+      setScreenPlaybackError(issue instanceof Error && issue.name === "NotAllowedError" ? "O navegador bloqueou a reprodução. Clique para assistir." : "Não foi possível iniciar a reprodução.");
+    });
+    void play();
+    const timer = window.setTimeout(() => {
+      if (video.videoWidth === 0) setScreenPlaybackError("A transmissão ainda não enviou o primeiro quadro.");
+    }, 12000);
+    return () => {
+      window.clearTimeout(timer);
+      video.removeEventListener("loadedmetadata", onMetadata);
+      video.removeEventListener("loadeddata", onData);
+      video.removeEventListener("playing", onPlaying);
+      video.removeEventListener("error", onError);
+    };
+  }, [activeScreenStream, remoteStreamVersion, screenPlayAttempt]);
   useEffect(() => {
     if (!activeScreenStream) {
       setControlsVisible(true);
@@ -184,12 +315,13 @@ export function VoiceRoom({
     sessionRef.current = null;
     setSession(null);
     if (current) await current.leave();
-    setParticipants([]);
     setRemoteStreams({});
+    setPeerStates({});
     setLocalStream(null);
     setScreenStream(null);
     setCameraEnabled(false);
     setMuted(false);
+    setReceiveOnly(false);
     setDeafened(false);
     const context = audioContextRef.current;
     audioContextRef.current = null;
@@ -213,9 +345,10 @@ export function VoiceRoom({
     [],
   );
 
-  async function join() {
+  async function join(muteOnJoin = false, receiveOnly = false) {
     if (joining || sessionRef.current) return;
     setJoining(true);
+    setParticipantError("");
     setError("");
     let context: AudioContext | null = null;
     try {
@@ -230,10 +363,20 @@ export function VoiceRoom({
         { uid: userId, displayName: profile.displayName },
         {
           onParticipants: (nextParticipants) => {
-            if (mountedRef.current) setParticipants(nextParticipants);
+            if (mountedRef.current) handleParticipants(nextParticipants);
+          },
+          onPresenceError: (issue) => {
+            if (!mountedRef.current) return;
+            const error = issue instanceof Error ? issue.message : "Falha ao consultar a presença da sala.";
+            setParticipantError(error);
+            setParticipantLoading(false);
+          },
+          onPeerState: (uid, state) => {
+            if (mountedRef.current) setPeerStates((current) => ({ ...current, [uid]: state }));
           },
           onRemoteStream: (uid, stream) => {
             if (!mountedRef.current) return;
+            setRemoteStreamVersion((version) => version + 1);
             setRemoteStreams((current) => {
               const updated = { ...current };
               if (stream) updated[uid] = stream;
@@ -251,6 +394,7 @@ export function VoiceRoom({
             if (mountedRef.current) setError(message);
           },
         },
+        { muteOnJoin, receiveOnly },
       );
       if (!mountedRef.current) {
         await next.leave();
@@ -259,17 +403,17 @@ export function VoiceRoom({
       sessionRef.current = next;
       setSession(next);
       setLocalStream(next.localStream);
+      setMuted(muteOnJoin || receiveOnly);
+      setReceiveOnly(receiveOnly);
       setAudioContext(context);
     } catch (issue) {
       audioContextRef.current = null;
       if (context && context.state !== "closed")
         await context.close().catch(() => undefined);
-      if (mountedRef.current)
-        setError(
-          issue instanceof Error
-            ? issue.message
-            : "Não foi possível entrar na sala.",
-        );
+      if (mountedRef.current) {
+        setParticipantLoading(false);
+        setError(issue instanceof Error ? issue.message : "Não foi possível entrar na sala.");
+      }
     } finally {
       if (mountedRef.current) setJoining(false);
     }
@@ -277,6 +421,11 @@ export function VoiceRoom({
 
   async function toggleMicrophone() {
     if (!session) return;
+    if (session.receiveOnly) {
+      await leave();
+      await join(false, false);
+      return;
+    }
     const next = !muted;
     try {
       await session.setMuted(next);
@@ -289,6 +438,23 @@ export function VoiceRoom({
       );
     }
   }
+
+  async function toggleDeafened() {
+    if (!session) return;
+    const next = !deafened;
+    try {
+      await session.setDeafened(next);
+      setDeafened(next);
+    } catch (issue) {
+      setError(issue instanceof Error ? issue.message : "Não foi possível alterar o áudio recebido.");
+    }
+  }
+
+  useEffect(() => {
+    if (!session) return;
+    const ownSpeaking = activeSpeakers.has(userId) && !muted;
+    void session.setSpeaking(ownSpeaking).catch(() => undefined);
+  }, [session, activeSpeakers, userId, muted]);
 
   async function toggleCamera() {
     if (!session || screenStream) return;
@@ -348,6 +514,58 @@ export function VoiceRoom({
       );
   }
 
+  async function retryScreenPlayback() {
+    setScreenPlaybackError("");
+    setScreenReady(false);
+    setScreenPlayAttempt((value) => value + 1);
+    try { await session?.retryConnections(); }
+    catch (issue) { setScreenPlaybackError(issue instanceof Error ? issue.message : "Não foi possível reconectar à transmissão."); }
+  }
+
+  async function clickToWatch() {
+    const video = screenVideoRef.current;
+    if (!video) return;
+    setScreenPlaybackError("");
+    try {
+      await video.play();
+      if (video.videoWidth > 0) setScreenReady(true);
+    } catch {
+      setScreenPlaybackError("O navegador ainda está bloqueando a reprodução. Tente novamente.");
+    }
+  }
+
+  async function retryRoster() {
+    setParticipantError("");
+    setPresenceRetry((value) => value + 1);
+    if (sessionRef.current) {
+      const shouldMute = muted;
+      const wasReceiveOnly = receiveOnly;
+      await leave();
+      await join(shouldMute, wasReceiveOnly);
+    }
+  }
+
+  async function watchScreen() {
+    if (!sessionRef.current) {
+      await join(true, true);
+      return;
+    }
+    screenFrameRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (activeScreenStream) await clickToWatch();
+    else await retryScreenPlayback();
+  }
+
+  useEffect(() => {
+    if (!autoWatchScreen) {
+      autoWatchHandledRef.current = false;
+      return;
+    }
+    if (autoWatchHandledRef.current) return;
+    autoWatchHandledRef.current = true;
+    onAutoWatchConsumed();
+    void watchScreen();
+  }, [autoWatchScreen, onAutoWatchConsumed]);
+
   async function changeQuality(value: "low" | "balanced" | "high") {
     setQuality(value);
     try {
@@ -358,6 +576,9 @@ export function VoiceRoom({
   }
 
   const joined = Boolean(session);
+  const remoteScreenState = remoteScreenOwner ? peerStates[remoteScreenOwner.uid] : undefined;
+  const remoteConnectionFailed = remoteScreenState?.connectionState === "failed" || remoteScreenState?.iceConnectionState === "failed";
+  const sharingBrowserTab = screenStream?.getVideoTracks()[0]?.getSettings().displaySurface === "browser";
   const visibleParticipants = participants.length ? participants : [];
   return (
     <section className="voice-room" aria-labelledby="voice-room-title">
@@ -398,6 +619,7 @@ export function VoiceRoom({
         </div>
       )}
 
+      {roomNotice && <div className="voice-room__notice" role="status">{roomNotice}</div>}
       <div className="voice-room__body">
         <div className="voice-room__main">
           {activeScreenStream ? (
@@ -412,16 +634,21 @@ export function VoiceRoom({
                 autoPlay
                 playsInline
                 muted
-                ref={(element) => {
-                  if (element) element.srcObject = activeScreenStream;
-                }}
+                ref={screenVideoRef}
                 aria-label="Prévia da tela compartilhada"
               />
+              {!screenReady && <div className="voice-screen-state" role={screenPlaybackError ? "alert" : "status"}>
+                {screenPlaybackError ? <AlertCircle size={20} /> : <LoaderCircle className="spin" size={20} />}
+                <span>{screenPlaybackError ? `Não foi possível exibir a transmissão. ${screenPlaybackError}` : "Conectando à transmissão…"}</span>
+                {screenPlaybackError?.includes("bloqueou") && <Button size="sm" onClick={() => void clickToWatch()}>Clique para assistir</Button>}
+                <Button variant="secondary" size="sm" onClick={() => void retryScreenPlayback()}>Tentar novamente</Button>
+              </div>}
               <div className="voice-screen-frame__label">
                 <span className="voice-screen-live" />{" "}
                 {screenStream
                   ? "Você está compartilhando sua tela"
-                  : `${remoteScreenOwner?.displayName ?? "Uma pessoa"} está compartilhando a tela`}
+                  : `${remoteScreenOwnerName || "Uma pessoa"} está compartilhando a tela`}
+                {sharingBrowserTab && <small className="voice-screen-tab-tip">Em abas, alguns navegadores só enviam novos quadros quando ela está ativa.</small>}
               </div>
               <div className="voice-screen-controls">
                 <button
@@ -475,6 +702,15 @@ export function VoiceRoom({
                 )}
               </div>
             </div>
+          ) : remoteScreenOwner ? (
+            <div className="voice-screen-frame voice-screen-waiting" ref={screenFrameRef}>
+              <div className="voice-screen-state" role={remoteConnectionFailed ? "alert" : "status"}>
+                {remoteConnectionFailed ? <AlertCircle size={20} /> : <LoaderCircle className="spin" size={20} />}
+                <span>{remoteConnectionFailed ? `Não foi possível exibir a transmissão de ${remoteScreenOwnerName}.` : `Conectando à transmissão de ${remoteScreenOwnerName}…`}</span>
+                <Button size="sm" disabled={joining} onClick={() => void watchScreen()}>{joining ? "Conectando…" : "Assistir"}</Button>
+                {session && <Button variant="secondary" size="sm" onClick={() => void retryScreenPlayback()}>Tentar novamente</Button>}
+              </div>
+            </div>
           ) : (
             <div className="voice-room__stage">
               <div className="voice-room__stage-glow" />
@@ -524,6 +760,7 @@ export function VoiceRoom({
                       (item) => item.uid === participant.uid,
                     );
                     const isSelf = participant.uid === userId;
+                    const displayName = member?.profile?.displayName ?? participant.displayName;
                     const stream = isSelf
                       ? localStream
                       : remoteStreams[participant.uid];
@@ -533,10 +770,9 @@ export function VoiceRoom({
                         .some((track) => track.readyState === "live"),
                     );
                     const speaking =
-                      !isSelf &&
                       activeSpeakers.has(participant.uid) &&
                       !participant.muted &&
-                      !deafened;
+                      !participant.deafened;
                     return (
                       <article
                         className={`voice-participant ${speaking ? "voice-participant--speaking" : ""} ${hasVideo ? "voice-participant--video" : ""}`}
@@ -551,25 +787,22 @@ export function VoiceRoom({
                             ref={(element) => {
                               if (element) element.srcObject = stream;
                             }}
-                            aria-label={`Vídeo de ${participant.displayName}`}
+                            aria-label={`Vídeo de ${displayName}`}
                           />
                         ) : (
-                          <Avatar
-                            path={
-                              member?.profile?.avatarDataUrl ??
-                              (isSelf ? profile.avatarDataUrl : null)
-                            }
-                            name={participant.displayName}
+                          <AvatarWithStatus
+                            path={member?.profile?.avatarDataUrl ?? (isSelf ? profile.avatarDataUrl : null)}
+                            name={displayName}
                             seed={participant.uid}
                             size="lg"
-                            presence={
-                              isSelf ? currentPresence : member?.presence
-                            }
+                            presence={isSelf ? currentPresence : member?.presence}
+                            ringColor="var(--surface-1)"
+                            className={speaking ? "voice-participant__avatar--speaking" : ""}
                           />
                         )}
                         <div className="voice-participant__name">
                           <span>
-                            {participant.displayName}
+                            {displayName}
                             {isSelf ? " (você)" : ""}
                           </span>
                           <span className="voice-participant__badges">
@@ -581,11 +814,9 @@ export function VoiceRoom({
                             ) : (
                               <Mic size={13} aria-label="Microfone ligado" />
                             )}
+                            {participant.deafened && <Headphones size={13} aria-label="Áudio desativado" />}
                             {participant.sharingScreen && (
-                              <MonitorUp
-                                size={13}
-                                aria-label="Compartilhando tela"
-                              />
+                              <MonitorUp size={13} aria-label="Compartilhando tela" />
                             )}
                           </span>
                         </div>
@@ -605,7 +836,7 @@ export function VoiceRoom({
                 {screenStream
                   ? "Sua tela compartilhada"
                   : remoteScreenOwner
-                    ? `${remoteScreenOwner.displayName} compartilha a tela`
+                    ? `${remoteScreenOwnerName} compartilha a tela`
                     : cameraEnabled
                       ? "Câmera ligada"
                       : "Áudio conectado"}
@@ -618,58 +849,55 @@ export function VoiceRoom({
             <div>
               <b>Pessoas na sala</b>
               <small>
-                {joined
-                  ? `${participants.length} de 5`
-                  : "Ainda não há ninguém conectado"}
+                {participantLoading ? "Carregando pessoas…" : participantError ? "Lista indisponível" : participants.length === 0 ? "Ainda não há ninguém conectado" : `${participants.length} ${participants.length === 1 ? "pessoa conectada" : "pessoas conectadas"}`}
               </small>
             </div>
             <UsersIcon />
           </div>
-          {joined ? (
+          {participantLoading ? (
+            <div className="voice-room__people-loading" aria-label="Carregando pessoas"><i /><i /><i /></div>
+          ) : participantError ? (
+            <div className="voice-room__people-error" role="alert"><AlertCircle size={15} /><span>{participantError}</span><button type="button" onClick={() => void retryRoster()}><RotateCcw size={13} />Tentar novamente</button></div>
+          ) : participants.length > 0 ? (
             <div className="voice-room__people">
               {participants.map((participant) => {
                 const member = members.find(
                   (item) => item.uid === participant.uid,
                 );
+                const displayName = member?.profile?.displayName ?? participant.displayName;
                 return (
                   <div
-                    className="voice-room__person"
+                    className={`voice-room__person ${participant.speaking && !participant.muted ? "voice-room__person--speaking" : ""}`}
                     key={`${participant.uid}:${participant.sessionId}`}
                   >
-                    <Avatar
-                      path={
-                        member?.profile?.avatarDataUrl ??
-                        (participant.uid === userId
-                          ? profile.avatarDataUrl
-                          : null)
-                      }
-                      name={participant.displayName}
+                    <AvatarWithStatus
+                      path={member?.profile?.avatarDataUrl ?? (participant.uid === userId ? profile.avatarDataUrl : null)}
+                      name={displayName}
                       seed={participant.uid}
                       size="md"
-                      presence={
-                        participant.uid === userId
-                          ? currentPresence
-                          : member?.presence
-                      }
+                      presence={participant.uid === userId ? currentPresence : member?.presence}
+                      ringColor="var(--surface-1)"
                     />
                     <span>
                       <b>
-                        {participant.displayName}
+                        {displayName}
                         {participant.uid === userId ? " (você)" : ""}
                       </b>
                       <small>
                         {participant.sharingScreen
                           ? "Compartilhando tela"
-                          : participant.muted
-                            ? "Microfone desligado"
-                            : "Na conversa"}
+                          : participant.deafened
+                            ? "Áudio desativado"
+                            : participant.muted
+                              ? "Microfone desligado"
+                              : participant.speaking
+                                ? "Falando"
+                                : "Na conversa"}
                       </small>
                     </span>
-                    {participant.muted ? (
-                      <MicOff size={14} />
-                    ) : (
-                      <Mic size={14} />
-                    )}
+                    {participant.muted ? <MicOff size={14} aria-label="Microfone desligado" /> : <Mic size={14} aria-label="Microfone ligado" />}
+                    {participant.deafened && <Headphones size={14} aria-label="Áudio desativado" />}
+                    {participant.sharingScreen && <button className="voice-watch-button" type="button" onClick={() => void watchScreen()}>Assistir</button>}
                   </div>
                 );
               })}
@@ -677,7 +905,7 @@ export function VoiceRoom({
           ) : (
             <div className="voice-room__empty">
               <UsersIcon />
-              <p>Quando alguém entrar, aparecerá aqui.</p>
+              <p>Ainda não há ninguém conectado. Quando alguém entrar, aparecerá aqui.</p>
             </div>
           )}
           <div className="voice-room__privacy">
@@ -703,7 +931,7 @@ export function VoiceRoom({
                 leading={
                   deafened ? <VolumeX size={15} /> : <Volume2 size={15} />
                 }
-                onClick={() => setDeafened((value) => !value)}
+                onClick={() => void toggleDeafened()}
               >
                 {deafened ? "Ouvir" : "Ensurdecer"}
               </Button>

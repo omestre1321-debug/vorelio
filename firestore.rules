@@ -376,6 +376,45 @@ service cloud.firestore {
           && (request.resource.data.categoryId == null || exists(/databases/$(database)/documents/servers/$(serverId)/categories/$(request.resource.data.categoryId)));
         allow delete: if canManageChannels(serverId);
 
+        match /voiceParticipants/{participantUid} {
+          allow get, list: if canViewChannel(serverId, channelId);
+          allow create: if canViewChannel(serverId, channelId)
+            && participantUid == uid()
+            && request.resource.data.keys().hasOnly(['uid', 'displayName', 'sessionId', 'muted', 'deafened', 'speaking', 'videoEnabled', 'sharingScreen', 'joinedAt', 'lastSeen', 'updatedAt'])
+            && request.resource.data.uid == uid()
+            && request.resource.data.displayName is string
+            && request.resource.data.displayName.size() >= 1
+            && request.resource.data.displayName.size() <= 32
+            && request.resource.data.sessionId is string
+            && request.resource.data.sessionId.size() >= 16
+            && request.resource.data.muted is bool
+            && request.resource.data.deafened is bool
+            && request.resource.data.speaking is bool
+            && request.resource.data.videoEnabled is bool
+            && request.resource.data.sharingScreen is bool
+            && request.resource.data.joinedAt == request.time
+            && request.resource.data.lastSeen == request.time
+            && request.resource.data.updatedAt == request.time;
+          allow update: if canViewChannel(serverId, channelId)
+            && participantUid == uid()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'displayName', 'sessionId', 'muted', 'deafened', 'speaking', 'videoEnabled', 'sharingScreen', 'joinedAt', 'lastSeen', 'updatedAt'])
+            && request.resource.data.uid == uid()
+            && request.resource.data.displayName is string
+            && request.resource.data.displayName.size() >= 1
+            && request.resource.data.displayName.size() <= 32
+            && request.resource.data.sessionId is string
+            && request.resource.data.sessionId.size() >= 16
+            && request.resource.data.muted is bool
+            && request.resource.data.deafened is bool
+            && request.resource.data.speaking is bool
+            && request.resource.data.videoEnabled is bool
+            && request.resource.data.sharingScreen is bool
+            && (request.resource.data.joinedAt == resource.data.joinedAt || request.resource.data.joinedAt == request.time)
+            && request.resource.data.lastSeen == request.time
+            && request.resource.data.updatedAt == request.time;
+          allow delete: if canViewChannel(serverId, channelId) && participantUid == uid();
+        }
+
         match /rtcSessions/{sessionId} {
           function sessionMember() {
             return isMember(serverId)

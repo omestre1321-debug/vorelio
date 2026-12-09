@@ -46,14 +46,18 @@ import type {
   UserProfile,
 } from "../types/models";
 
+function messageMillis(message: ChatMessage) {
+  return message.createdAt && typeof message.createdAt.toMillis === "function"
+    ? message.createdAt.toMillis()
+    : 0;
+}
+
 function mergeMessages(...groups: ChatMessage[][]) {
   const map = new Map<string, ChatMessage>();
   for (const group of groups)
     for (const message of group) map.set(message.id, message);
   return [...map.values()].sort(
-    (a, b) =>
-      a.createdAt.toMillis() - b.createdAt.toMillis() ||
-      a.id.localeCompare(b.id),
+    (a, b) => messageMillis(a) - messageMillis(b) || a.id.localeCompare(b.id),
   );
 }
 export function ChatView({
@@ -84,6 +88,10 @@ export function ChatView({
   const [preparingAttachments, setPreparingAttachments] = useState(false);
   const [typingNames, setTypingNames] = useState<string[]>([]);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loadRetryVersion, setLoadRetryVersion] = useState(0);
+  const [sendFailed, setSendFailed] = useState(false);
+  const [sentMessageIds, setSentMessageIds] = useState<Set<string>>(() => new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState("");
   const [showLatest, setShowLatest] = useState(false);
@@ -116,7 +124,7 @@ export function ChatView({
     cursor.current = null;
     setHasMore(false);
     setLoading(true);
-    setError("");
+    setLoadError("");
     let first = true;
     const timer = window.setTimeout(() => {
       if (first) {
@@ -144,7 +152,7 @@ export function ChatView({
       (message) => {
         first = false;
         window.clearTimeout(timer);
-        setError(message);
+        setLoadError(message);
         setLoading(false);
       },
     );
@@ -152,7 +160,7 @@ export function ChatView({
       window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [serverId, channel.id]);
+  }, [serverId, channel.id, loadRetryVersion]);
   useEffect(
     () =>
       subscribeTyping(
@@ -235,6 +243,7 @@ export function ChatView({
   }
   const suggestions = mentionCandidates();
   function handleDraft(value: string, caret: number) {
+    setSendFailed(false);
     setDraft(value.slice(0, 4000));
     const before = value.slice(0, caret);
     const match = /(?:^|\s)@([\p{L}\p{N}_-]*)$/u.exec(before);
@@ -315,15 +324,21 @@ export function ChatView({
       current.filter((item) => item.dataUrl !== attachment.dataUrl),
     );
   }
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function sendDraft() {
     if (!draft.trim() && !attachments.length) return;
     setError("");
+    setSendFailed(false);
     try {
-      await sendMessage(serverId, channel.id, userId, draft, {
+      const sent = await sendMessage(serverId, channel.id, userId, draft, {
         replyToId: replyId,
         mentionIds,
         attachments,
+      });
+      setSentMessageIds((current) => {
+        const next = new Set(current);
+        next.add(sent.id);
+        if (next.size > 100) next.delete(next.values().next().value!);
+        return next;
       });
       setDraft("");
       setAttachments([]);
@@ -334,12 +349,15 @@ export function ChatView({
       void clearTyping(serverId, channel.id, userId);
       requestAnimationFrame(() => editorRef.current?.focus());
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível enviar a mensagem.",
-      );
+      const code = typeof issue === "object" && issue !== null && "code" in issue ? String(issue.code) : "unknown";
+      console.error("[Vorelio] channel message send failed", { code, message: issue instanceof Error ? issue.message : String(issue), serverId, channelId: channel.id });
+      setSendFailed(true);
+      setError(issue instanceof Error ? `Falha ao enviar. ${issue.message}` : "Falha ao enviar. Tentar novamente.");
     }
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await sendDraft();
   }
   function keyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     if (event.key === "Escape") {
@@ -434,7 +452,7 @@ export function ChatView({
             <LoaderCircle className="spin" size={18} /> Buscando a conversa…
           </div>
         )}
-        {!loading && allMessages.length === 0 && (
+        {!loading && !loadError && !error && allMessages.length === 0 && (
           <div className="channel-welcome">
             <div className="channel-welcome-mark">
               <MessageCircle size={23} />
@@ -459,8 +477,7 @@ export function ChatView({
                 previous.authorId === message.authorId &&
                 !previous.replyToId &&
                 !message.replyToId &&
-                message.createdAt.toMillis() - previous.createdAt.toMillis() <
-                  300000,
+                messageMillis(message) - messageMillis(previous) < 300000,
             );
             const member = membersById.get(message.authorId);
             const author = member?.profile ?? null;
@@ -501,6 +518,7 @@ export function ChatView({
                     serverId={serverId}
                     channelId={channel.id}
                     message={message}
+                    sent={sentMessageIds.has(message.id)}
                     author={author}
                     reply={parent}
                     own={message.authorId === userId}
@@ -540,11 +558,19 @@ export function ChatView({
             );
           })}
         </div>
+        {!loading && Boolean(loadError) && (
+          <div className="chat-error" role="alert">
+            <AlertCircle size={15} />
+            <span>{loadError}</span>
+            <button className="chat-error__retry" onClick={() => setLoadRetryVersion((value) => value + 1)}>Tentar novamente</button>
+          </div>
+        )}
         {!loading && Boolean(error) && (
           <div className="chat-error" role="alert">
             <AlertCircle size={15} />
             {error}
-            <button onClick={() => setError("")} aria-label="Fechar aviso">
+            {sendFailed && <button className="chat-error__retry" onClick={() => void sendDraft()}>Tentar novamente</button>}
+            <button onClick={() => { setError(""); setSendFailed(false); }} aria-label="Fechar aviso">
               <X size={14} />
             </button>
           </div>

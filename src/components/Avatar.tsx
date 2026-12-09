@@ -23,6 +23,27 @@ function colorIndex(name: string) {
   return hash % 6;
 }
 
+function avatarSourceSummary(path: string | null | undefined) {
+  if (!path) return "(sem foto; iniciais)";
+  if (path.startsWith("data:")) return `${path.slice(0, path.indexOf(",") > 0 ? path.indexOf(",") : 48)}… (${Math.round(path.length / 1024)} KB data URL)`;
+  try {
+    const url = new URL(path, window.location.href);
+    return `${url.origin}${url.pathname}`;
+  } catch {
+    return path.slice(0, 160);
+  }
+}
+
+function logAvatarFailure(name: string, path: string | null | undefined) {
+  let debug = import.meta.env.DEV;
+  try { debug ||= localStorage.getItem("vorelio-avatar-debug") === "1"; } catch { /* storage can be unavailable */ }
+  if (debug) console.warn("[Vorelio] avatar load/decode failed", {
+    name,
+    source: avatarSourceSummary(path),
+    reason: path?.startsWith("data:") ? "invalid or undecodable inline image data" : "network/HTTP/CORS image error (img events do not expose the HTTP status)",
+  });
+}
+
 export function Avatar({
   path,
   name,
@@ -110,6 +131,7 @@ export function Avatar({
               setLoaded(true);
             }}
             onError={() => {
+              logAvatarFailure(name, path);
               setFailed(true);
               setLoaded(false);
             }}
