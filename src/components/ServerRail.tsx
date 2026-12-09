@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Moon, Plus, Settings2, Sun, UsersRound } from "lucide-react";
+import { CircleHelp, Moon, Plus, Settings2, Sun, UsersRound } from "lucide-react";
 import { BrandSymbol } from "./Brand";
 import { ServerIcon } from "./ServerIcon";
 import type { Server } from "../types/models";
@@ -13,6 +13,7 @@ export function ServerRail({
   onSelect,
   onCreate,
   onSettings,
+  onHelp,
   theme,
   onToggleTheme,
 }: {
@@ -23,6 +24,7 @@ export function ServerRail({
   onSelect: (server: Server) => void;
   onCreate: () => void;
   onSettings: () => void;
+  onHelp: () => void;
   theme: "dark" | "light";
   onToggleTheme: () => void;
 }) {
@@ -34,7 +36,7 @@ export function ServerRail({
     });
   }), [userId]);
   return (
-    <nav className="server-rail" aria-label="Servidores">
+    <nav className="server-rail" aria-label="Comunidades">
       <button
         className="brand-button"
         aria-label="Vorelio"
@@ -60,7 +62,7 @@ export function ServerRail({
           className={`server-tile ${isServerRailActive(view, server.id) ? "server-tile-active" : ""}`}
           aria-current={isServerRailActive(view, server.id) ? "page" : undefined}
           title={server.name}
-          aria-label={`Abrir servidor ${server.name}`}
+          aria-label={`Abrir comunidade ${server.name}`}
           onClick={() => onSelect(server)}
         >
           <ServerIcon iconDataUrl={server.iconDataUrl} name={server.name} seed={server.id} size="lg" />
@@ -70,11 +72,14 @@ export function ServerRail({
       <button
         className="server-add-button"
         onClick={onCreate}
-        aria-label="Criar servidor"
+        aria-label="Criar comunidade"
       >
         <Plus size={19} />
       </button>
       <span className="rail-spacer" />
+      <button className="rail-settings" aria-label="Ajuda" title="Ajuda" onClick={onHelp}>
+        <CircleHelp size={17} />
+      </button>
       <button
         className="rail-settings rail-theme-toggle"
         onClick={onToggleTheme}

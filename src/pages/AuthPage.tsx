@@ -17,36 +17,17 @@ import { Button } from "../components/ui/Button";
 import { TextField } from "../components/ui/TextField";
 import { login, loginWithGoogle, register } from "../services/auth";
 import { BrandLockup, BrandSymbol } from "../components/Brand";
+import { uiCopy } from "../copy";
 
 type AuthMode = "login" | "register";
 function friendlyAuthError(error: unknown) {
   const code = (error as { code?: string })?.code;
-  const messages: Record<string, string> = {
-    "auth/invalid-email": "Confira o formato do e-mail.",
-    "auth/email-already-in-use":
-      "Este e-mail já possui conta. Entre ou use o Google correspondente.",
-    "auth/weak-password": "Use uma senha com pelo menos 8 caracteres.",
-    "auth/invalid-credential": "E-mail ou senha não conferem.",
-    "auth/user-disabled": "Esta conta está temporariamente desativada.",
-    "auth/too-many-requests":
-      "Muitas tentativas. Aguarde um pouco antes de tentar novamente.",
-    "auth/account-exists-with-different-credential":
-      "Este e-mail já usa outro método de acesso. Entre pelo método original.",
-    "auth/popup-closed-by-user":
-      "A janela do Google foi fechada antes de terminar.",
-    "auth/popup-blocked": "Permita a janela do Google e tente novamente.",
-    "auth/operation-not-allowed":
-      "Habilite este método em Firebase Authentication → Sign-in method.",
-    "auth/unauthorized-domain":
-      "Adicione o domínio do Vorelio em Firebase Authentication → Authorized domains.",
-    "auth/network-request-failed":
-      "Sem conexão com o Firebase. Confira sua internet.",
-  };
-  return code && messages[code]
-    ? messages[code]
+  const messages: Record<string, string> = uiCopy.authErrors;
+  return code
+    ? messages[code] ?? messages.fallback
     : error instanceof Error
       ? error.message
-      : "Não foi possível entrar. Tente novamente.";
+      : messages.fallback;
 }
 function validateEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
@@ -121,7 +102,7 @@ export function AuthPage({
     setTouched({ name: true, email: true, password: true, confirm: true });
     setError("");
     if (!configured) {
-      setError("O Firebase ainda não está configurado para este site.");
+      setError("O acesso está temporariamente indisponível. Tente mais tarde.");
       return;
     }
     if (
@@ -143,7 +124,7 @@ export function AuthPage({
   }
   async function google() {
     if (!configured) {
-      setError("O Firebase ainda não está configurado para este site.");
+      setError("O acesso está temporariamente indisponível. Tente mais tarde.");
       return;
     }
     setBusy(true);
@@ -285,7 +266,7 @@ export function AuthPage({
           {!configured && (
             <div className="auth-v2__setup" role="status">
               <LockKeyhole size={16} />
-              <span>Conexão Firebase não configurada neste build.</span>
+              <span>A criação de conta está temporariamente indisponível.</span>
             </div>
           )}
           <form
@@ -407,8 +388,7 @@ export function AuthPage({
             {busy ? "Aguarde…" : "Continuar com Google"}
           </Button>
           <p className="auth-v2__fineprint">
-            <LockKeyhole size={13} /> Seus dados são protegidos pelo Firebase
-            Authentication.
+            <LockKeyhole size={13} /> Seus dados de acesso são tratados com segurança.
           </p>
           <button className="auth-v2__back-mobile" onClick={onBack}>
             Voltar para a página inicial <ArrowRight size={14} />

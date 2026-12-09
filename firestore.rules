@@ -22,8 +22,10 @@ service cloud.firestore {
     function conversationPath(conversationId) { return /databases/$(database)/documents/dmConversations/$(conversationId); }
     function serverPath(serverId) { return /databases/$(database)/documents/servers/$(serverId); }
     function memberPath(serverId, userId) { return /databases/$(database)/documents/servers/$(serverId)/members/$(userId); }
+    function serverBanPath(serverId, userId) { return /databases/$(database)/documents/servers/$(serverId)/bans/$(userId); }
     function channelPath(serverId, channelId) { return /databases/$(database)/documents/servers/$(serverId)/channels/$(channelId); }
     function invitePath(serverId, code) { return /databases/$(database)/documents/servers/$(serverId)/invites/$(code); }
+    function globalInvitePath(code) { return /databases/$(database)/documents/invites/$(code); }
     function isMember(serverId) { return signedIn() && exists(memberPath(serverId, uid())); }
     function role(serverId) { return get(memberPath(serverId, uid())).data.role; }
     function canManage(serverId) { return isMember(serverId) && role(serverId) in ['owner', 'admin']; }
@@ -64,17 +66,47 @@ service cloud.firestore {
         && (items.size() < 1 || validInlineAttachment(items[0]))
         && (items.size() < 2 || validInlineAttachment(items[1]));
     }
-    function validInviteJoin(serverId, userId) {
-      let inviteCode = request.resource.data.get('inviteCode', '');
-      let path = invitePath(serverId, inviteCode);
-      return signedIn() && userId == uid() && request.resource.data.role == 'member'
-        && inviteCode is string && inviteCode.size() >= 24
-        && exists(path)
+    function validGlobalInviteJoin(serverId, inviteCode) {
+      let path = globalInvitePath(inviteCode);
+      return exists(path)
         && get(path).data.serverId == serverId
         && get(path).data.expiresAt > request.time
         && get(path).data.useCount < get(path).data.maxUses
         && getAfter(path).data.useCount == get(path).data.useCount + 1
         && getAfter(path).data.useCount <= get(path).data.maxUses;
+    }
+    function validLegacyInviteJoin(serverId, inviteCode) {
+      let path = invitePath(serverId, inviteCode);
+      return exists(path)
+        && get(path).data.serverId == serverId
+        && get(path).data.expiresAt > request.time
+        && get(path).data.useCount < get(path).data.maxUses
+        && getAfter(path).data.useCount == get(path).data.useCount + 1
+        && getAfter(path).data.useCount <= get(path).data.maxUses;
+    }
+    function validInviteJoin(serverId, userId) {
+      let inviteCode = request.resource.data.get('inviteCode', '');
+      return signedIn() && userId == uid() && request.resource.data.role == 'member'
+        && inviteCode is string && inviteCode.size() >= 24
+        && !exists(serverBanPath(serverId, userId))
+        && (validGlobalInviteJoin(serverId, inviteCode) || validLegacyInviteJoin(serverId, inviteCode));
+    }
+    function validInviteCard(card) {
+      let path = globalInvitePath(card.code);
+      return card is map
+        && card.keys().hasOnly(['code', 'serverId', 'serverName', 'description', 'serverIconDataUrl'])
+        && card.code is string && card.code.matches('^[a-f0-9]{48}$')
+        && card.serverId is string
+        && card.serverName is string && card.serverName.size() >= 2 && card.serverName.size() <= 64
+        && card.description is string && card.description.size() <= 220
+        && validInlineImageData(card.serverIconDataUrl, 180000)
+        && exists(path)
+        && get(path).data.serverId == card.serverId
+        && get(path).data.expiresAt > request.time
+        && get(path).data.useCount < get(path).data.maxUses
+        && get(path).data.serverName == card.serverName
+        && get(path).data.serverDescription == card.description
+        && get(path).data.serverIconDataUrl == card.serverIconDataUrl;
     }
     function validFriendshipCreation(userId, friendUid) {
       let requestPath = friendRequestPath(request.resource.data.requestId);
@@ -181,6 +213,37 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /invites/{code} {
+      allow get: if true;
+      allow list: if signedIn() && resource.data.serverId is string && canManage(resource.data.serverId);
+      allow create: if signedIn()
+        && code.matches('^[a-f0-9]{48}$')
+        && request.resource.data.keys().hasOnly(['serverId', 'serverName', 'serverDescription', 'serverIconDataUrl', 'createdBy', 'createdAt', 'expiresAt', 'maxUses', 'useCount'])
+        && request.resource.data.serverId is string
+        && canManage(request.resource.data.serverId)
+        && exists(serverPath(request.resource.data.serverId))
+        && request.resource.data.serverName == get(serverPath(request.resource.data.serverId)).data.name
+        && request.resource.data.serverDescription == get(serverPath(request.resource.data.serverId)).data.description
+        && request.resource.data.serverIconDataUrl == get(serverPath(request.resource.data.serverId)).data.iconDataUrl
+        && request.resource.data.createdBy == uid()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.expiresAt >= request.time + duration.value(55, 'm')
+        && request.resource.data.expiresAt <= request.time + duration.value(31, 'd')
+        && request.resource.data.maxUses is int
+        && request.resource.data.maxUses >= 1
+        && request.resource.data.maxUses <= 100
+        && request.resource.data.useCount == 0;
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['useCount'])
+        && resource.data.serverId is string
+        && request.resource.data.useCount is int
+        && resource.data.expiresAt > request.time
+        && resource.data.useCount < resource.data.maxUses
+        && request.resource.data.useCount == resource.data.useCount + 1
+        && getAfter(memberPath(resource.data.serverId, uid())).data.inviteCode == code;
+      allow delete: if signedIn() && resource.data.serverId is string && canManage(resource.data.serverId);
+    }
+
     match /friendRequests/{requestId} {
       allow get: if signedIn() && requestId.split('~').hasAny([uid()]);
       allow list: if signedIn() && (resource.data.from == uid() || resource.data.to == uid());
@@ -277,7 +340,7 @@ service cloud.firestore {
       match /messages/{messageId} {
         allow read: if canReadConversation(conversationId);
         allow create: if canReadConversation(conversationId)
-          && request.resource.data.keys().hasOnly(['authorId', 'content', 'createdAt', 'updatedAt', 'replyToId', 'attachments'])
+          && request.resource.data.keys().hasOnly(['authorId', 'content', 'createdAt', 'updatedAt', 'replyToId', 'attachments', 'inviteCard'])
           && request.resource.data.authorId == uid()
           && request.resource.data.content is string
           && request.resource.data.content.size() <= 4000
@@ -286,6 +349,7 @@ service cloud.firestore {
           && (!('replyToId' in request.resource.data)
             || exists(/databases/$(database)/documents/dmConversations/$(conversationId)/messages/$(request.resource.data.replyToId)))
           && validInlineAttachments(request.resource.data.get('attachments', []))
+          && (!('inviteCard' in request.resource.data) || validInviteCard(request.resource.data.inviteCard))
           && getAfter(conversationPath(conversationId)).data.lastSenderId == uid()
           && getAfter(conversationPath(conversationId)).data.lastMessageAt == request.time;
         allow update: if canReadConversation(conversationId)
@@ -344,6 +408,22 @@ service cloud.firestore {
           || (uid() == userId && resource.data.role == 'owner' && !existsAfter(serverPath(serverId)))
           || (canManage(serverId) && userId != get(serverPath(serverId)).data.ownerId)
         );
+      }
+
+      match /bans/{userId} {
+        allow get: if isMember(serverId) || (signedIn() && userId == uid());
+        allow list: if canManage(serverId);
+        allow create: if canManage(serverId)
+          && userId != uid()
+          && request.resource.data.keys().hasOnly(['uid', 'bannedBy', 'createdAt', 'reason'])
+          && request.resource.data.uid == userId
+          && request.resource.data.bannedBy == uid()
+          && request.resource.data.createdAt == request.time
+          && request.resource.data.reason is string
+          && request.resource.data.reason.size() <= 160
+          && exists(userPath(userId));
+        allow update: if false;
+        allow delete: if canManage(serverId);
       }
 
       match /categories/{categoryId} {

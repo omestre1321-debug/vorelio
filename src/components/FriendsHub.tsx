@@ -203,7 +203,7 @@ export function FriendsHub({
         <div>
           <span className="eyebrow">SUA REDE</span>
           <h1>Amigos</h1>
-          <p>Encontre pessoas pelo ID público e mantenha suas conversas por perto.</p>
+          <p>Encontre amigos pelo ID público e converse em particular.</p>
         </div>
         <Button type="button" onClick={() => { setAddError(""); setAddOpen(true); }} leading={<UserPlus size={16} />}>
           Adicionar amigo
@@ -260,7 +260,7 @@ export function FriendsHub({
             <h2>Adicionar amigo</h2>
             <p>Digite o ID público de 8 caracteres. Espaços são ignorados.</p>
             <form className="u-stack" onSubmit={(event) => void addFriend(event)}>
-              <Field id="friend-public-id" label="ID público" error={addError} help="Letras maiúsculas e números; sem 0, O, 1, I ou L.">
+              <Field id="friend-public-id" label="ID público" error={addError} help="São 8 caracteres; não diferencie maiúsculas de minúsculas.">
                 <Input
                   id="friend-public-id"
                   data-autofocus

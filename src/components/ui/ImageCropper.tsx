@@ -239,9 +239,9 @@ export function ImageCropper({
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
           onWheel={onWheel}
-          aria-label="Prévia quadrada. Arraste para enquadrar; use roda ou pinça para zoom."
+          aria-label="Prévia quadrada. Arraste para ajustar; use pinça ou roda para ampliar."
         />}
-        <small>Prévia 1:1 · 256 px</small>
+        <small>Prévia quadrada</small>
       </div>
       <div className="image-cropper__controls">
         <label className="image-cropper__control" htmlFor="image-crop-zoom">
@@ -260,7 +260,7 @@ export function ImageCropper({
       </div>
       {error && <p className="avatar-upload__error" role="alert">{error}</p>}
       <div className="image-cropper__actions">
-        <span>Imagem otimizada · até {Math.round(maxBytes / 1024)} KB</span>
+        <span>A imagem será ajustada ao perfil</span>
         <div>
           <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving}>Cancelar</Button>
           <Button type="button" size="sm" onClick={() => void save()} disabled={loading || saving || disabled || Boolean(error)} leading={saving ? <LoaderCircle className="spin" size={14} /> : undefined}>

@@ -45,6 +45,7 @@ import type {
   ServerMember,
   UserProfile,
 } from "../types/models";
+import { friendlyUiError } from "../copy";
 
 function messageMillis(message: ChatMessage) {
   return message.createdAt && typeof message.createdAt.toMillis === "function"
@@ -130,7 +131,7 @@ export function ChatView({
       if (first) {
         setLoading(false);
         setError(
-          "O Firestore demorou para carregar as mensagens. Verifique a conexão e as regras do canal.",
+          "A conversa demorou para carregar. Verifique sua conexão e tente novamente.",
         );
       }
     }, 12000);
@@ -298,7 +299,7 @@ export function ChatView({
     if (!files?.length) return;
     if (attachments.length + files.length > 2) {
       setError(
-        "Sem Firebase Storage, cada mensagem aceita até 2 anexos pequenos no Firestore.",
+        "Você pode anexar até dois arquivos pequenos por mensagem.",
       );
       return;
     }
@@ -352,7 +353,7 @@ export function ChatView({
       const code = typeof issue === "object" && issue !== null && "code" in issue ? String(issue.code) : "unknown";
       console.error("[Vorelio] channel message send failed", { code, message: issue instanceof Error ? issue.message : String(issue), serverId, channelId: channel.id });
       setSendFailed(true);
-      setError(issue instanceof Error ? `Falha ao enviar. ${issue.message}` : "Falha ao enviar. Tentar novamente.");
+      setError(friendlyUiError(issue, "Não foi possível enviar. Tente novamente."));
     }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -399,11 +400,7 @@ export function ChatView({
       setEditingId(null);
       setError("");
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível editar a mensagem.",
-      );
+      setError(friendlyUiError(issue, "Não foi possível editar a mensagem."));
     }
   }
   return (
@@ -545,11 +542,7 @@ export function ChatView({
                             );
                           })
                           .catch((issue) =>
-                            setError(
-                              issue instanceof Error
-                                ? issue.message
-                                : "Não foi possível excluir.",
-                            ),
+                            setError(friendlyUiError(issue, "Não foi possível excluir a mensagem.")),
                           );
                     }}
                   />
@@ -649,7 +642,7 @@ export function ChatView({
             className="attach-button"
             type="button"
             aria-label="Adicionar imagem ou arquivo"
-            title="Imagem, PDF ou texto · anexos pequenos"
+            title="Imagem, PDF ou arquivo de texto"
             disabled={attachments.length >= 2}
             onClick={() =>
               document.getElementById(`upload-${channel.id}`)?.click()
@@ -755,7 +748,7 @@ export function ChatView({
             ) : (
               <>
                 {" "}
-                <Radio size={12} /> Anexos pequenos no Firestore
+                <Radio size={12} /> Até 2 arquivos por mensagem
               </>
             )}
           </span>

@@ -115,7 +115,7 @@ export function ChannelSidebar(props: Props) {
           <button className="channel-select" aria-current={active ? "page" : undefined} onClick={() => props.onSelectChannel(channel)}>
             <Icon size={15} />
             <span>{channel.name}</span>
-            {channel.type !== "text" && <span className="channel-preview-tag" title="Voz e transmissão de tela via WebRTC">{channel.type === "voice" ? "voz P2P" : "tela P2P"}</span>}
+            {channel.type !== "text" && <span className="channel-preview-tag" title="Voz e compartilhamento de tela">{channel.type === "voice" ? "voz" : "tela"}</span>}
           </button>
           {canManage && <div className="channel-menu-wrap">
             <button className="channel-more" aria-label={`Opções de ${channel.name}`} onClick={() => setMenu(menu === channel.id ? null : channel.id)}><MoreHorizontal size={14} /></button>
@@ -150,7 +150,7 @@ export function ChannelSidebar(props: Props) {
         <button
           className="server-avatar-mark"
           onClick={canManageServer ? props.onEditServer : undefined}
-          title={canManageServer ? "Configurações do servidor" : server.name}
+          title={canManageServer ? "Configurações da comunidade" : server.name}
         >
           <ServerIcon iconDataUrl={server.iconDataUrl} name={server.name} seed={server.id} size="md" />
         </button>
@@ -165,14 +165,14 @@ export function ChannelSidebar(props: Props) {
         {canManageServer && (
           <button
             className="quiet-icon"
-            aria-label="Configurações do servidor"
+            aria-label="Configurações da comunidade"
             onClick={props.onEditServer}
           >
             <Settings2 size={16} />
           </button>
         )}
       </div>
-      <div className="mobile-server-picker" aria-label="Seus servidores">
+      <div className="mobile-server-picker" aria-label="Suas comunidades">
         {servers.map((item) => (
           <button
             key={item.id}
@@ -187,7 +187,7 @@ export function ChannelSidebar(props: Props) {
         ))}
         <button
           className="mobile-server-add"
-          aria-label="Criar servidor"
+          aria-label="Criar comunidade"
           onClick={props.onCreateServer}
         >
           <Plus size={15} />
@@ -287,18 +287,11 @@ export function ChannelSidebar(props: Props) {
                 .map(channelRow)}
           </section>
         )}
-        {canManage && (
+        {canManageServer && (
           <button className="invite-button" onClick={props.onInvite}>
             <Users size={15} /> Convidar pessoas
           </button>
         )}
-        <div className="sidebar-help-note">
-          <span>VOZ E TELA</span>
-          <p>
-            Voz e tela P2P para até cinco pessoas. Redes restritivas podem
-            exigir TURN.
-          </p>
-        </div>
       </div>
       <div className="sidebar-account">
         <button className="account-profile" onClick={props.onProfile}>

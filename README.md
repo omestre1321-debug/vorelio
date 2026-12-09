@@ -7,7 +7,7 @@
 - Landing page responsiva, login/cadastro com validação de e-mail e senha e acesso com Google; perfil com nome, avatar compacto e presença.
 - Identidade SVG própria (três direções documentadas, favicon e variantes monocromáticas); veja `docs/brand-preview.html`.
 - ID público imutável de 8 caracteres, pedidos de amizade, amigos/online/pendentes/bloqueados, presença social e DMs com não lidas, visto, respostas, edição e anexos compactados.
-- Servidores, ícones, categorias/canais, convites e entrada por convite.
+- Comunidades, imagens, categorias/canais e convites por link com validade, limite de usos e revogação; convites também podem ser enviados a amigos por DM em cartão e abertos em `/convite/{codigo}`.
 - Chat Firestore em tempo real com paginação, resposta, edição/exclusão, reações, menções, indicador de digitação e anexos pequenos.
 - Voz, câmera e compartilhamento de tela P2P com WebRTC, sinalização Firestore e lista de participantes em tempo real no Firestore; heartbeat de 20 s expira participantes inativos em 60 s. Limite inicial de cinco pessoas.
 - Quatro colunas no desktop e navegação adaptada para celular.
@@ -39,13 +39,16 @@ servers/{serverId}
       reactions/{uid_emoji}
     typing/{uid}                                   # presença transitória com expiração
     voiceParticipants/{uid}                        # roster da sala, heartbeat e estados de mídia
-  invites/{code}                                  # expiração e limite de usos
+  bans/{uid}                                       # bloqueios de entrada por convite
+  invites/{code}                                  # convites antigos; links existentes continuam válidos
+invites/{code}                                     # novos links, com validade e limite de usos
+
 dmConversations/{uidMenor}~{uidMaior}              # conversa direta e unreadCounts
-  messages/{messageId}                            # texto, resposta e anexos compactados
+  messages/{messageId}                            # texto, resposta, anexos e cartões de convite
 RTDB /status/{uid}                                # online/offline + lastChanged
 ```
 
-`firestore.indexes.json` inclui índices compostos para pedidos recebidos/enviados e a lista de DMs. As Rules restringem perfil, pedidos, amizades, bloqueios e DMs; consulte `docs/social-data-model.md`.
+`firestore.indexes.json` inclui índices compostos para pedidos recebidos/enviados, a lista de DMs e os convites da comunidade. As Rules restringem perfil, pedidos, amizades, bloqueios e DMs; consulte `docs/social-data-model.md`.
 
 ## Configurar e rodar localmente
 
@@ -82,7 +85,7 @@ Não exclua dados existentes. Se o projeto ainda não tiver Firestore, crie-o pr
 
 O repositório inclui `.github/workflows/pages.yml`; o deploy de Vite ocorre por GitHub Actions. Configure **Settings → Pages → Build and deployment → GitHub Actions**. Vite determina automaticamente a base `/vorelio/` a partir do nome do repositório.
 
-Os valores públicos Firebase ficam nas **Actions Variables** (não precisam ser Secrets):
+Os valores públicos Firebase ficam nas **Actions Variables** (não precisam ser Secrets). O workflow também publica `404.html` como fallback para abrir links diretos de convite no Pages:
 
 - `VITE_FIREBASE_API_KEY`
 - `VITE_FIREBASE_AUTH_DOMAIN`
@@ -101,6 +104,6 @@ O guia de estilo, paleta, tipografia, tokens e componentes base estão em `docs/
 
 ## Verificações e etapas seguintes
 
-`npm test` e `npm run typecheck` passaram nesta etapa. O build Vite local não terminou no limite de memória disponível; o workflow de GitHub Actions deve validar o bundle após o push. A autenticação depende de habilitar Email/Password e Google e os domínios autorizados; as operações sociais dependem de Rules e índices publicados corretamente.
+`npm test` e `npm run typecheck` passaram nesta etapa. O build Vite local parou durante a geração dos chunks antes de produzir o bundle; o workflow de GitHub Actions deverá confirmar o build após o push. A autenticação depende de habilitar Email/Password e Google e os domínios autorizados; as operações sociais dependem de Rules e índices publicados corretamente.
 
 A sinalização do WebRTC fica nos documentos `rtcSessions`; o áudio e o vídeo trafegam P2P e não são armazenados no Firebase. O limite de cinco participantes evita sobrecarregar uma malha P2P pequena. Para ampliar salas e melhorar redes restritivas, configure TURN ou migre a mídia para um SFU como LiveKit.

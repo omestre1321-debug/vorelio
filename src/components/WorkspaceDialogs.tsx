@@ -1,16 +1,22 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   Check,
   Copy,
+  Link2,
   LoaderCircle,
   LockKeyhole,
   Plus,
+  RotateCcw,
+  Send,
+  Trash2,
 } from "lucide-react";
 import type {
   Category,
   Channel,
   ChannelType,
+  Invite,
+  InviteCardData,
   Presence,
   Server,
   UserProfile,
@@ -25,6 +31,10 @@ import { Modal } from "./ui/Modal";
 import { Stack } from "./ui/Layout";
 import { Select } from "./ui/Select";
 import { Textarea } from "./ui/Textarea";
+import { Avatar } from "./Avatar";
+import { subscribeFriends, subscribeProfiles, socialErrorMessage } from "../services/social";
+import { invitePath } from "../utils/inviteRoute";
+import { friendlyUiError } from "../copy";
 
 function ModalHeading({
   eyebrow,
@@ -99,11 +109,7 @@ export function ServerDialog({
       });
       onClose();
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível salvar o servidor.",
-      );
+      setError(friendlyUiError(issue, "Não foi possível salvar a comunidade."));
     } finally {
       setBusy(false);
     }
@@ -111,14 +117,14 @@ export function ServerDialog({
 
   return (
     <Modal
-      label={server ? "Configurar servidor" : "Criar servidor"}
+      label={server ? "Configurar comunidade" : "Criar comunidade"}
       onClose={onClose}
     >
       <ModalHeading
         eyebrow={
           server ? "PERSONALIZE SEU ESPAÇO" : "UM NOVO PONTO DE ENCONTRO"
         }
-        title={server ? "Configurar servidor" : "Criar servidor"}
+        title={server ? "Configurar comunidade" : "Criar comunidade"}
         description={
           server
             ? "Ajuste as informações que apresentam sua comunidade."
@@ -133,8 +139,8 @@ export function ServerDialog({
         {server && (
           <Field
             id="server-icon"
-            label="Ícone do servidor"
-            help="Imagem quadrada otimizada, até 120 KB no Firestore."
+            label="Imagem da comunidade"
+            help="Escolha uma imagem para representar sua comunidade."
           >
             <AvatarUpload
               id="server-icon"
@@ -201,7 +207,7 @@ export function ServerDialog({
             ? "Salvando…"
             : server
               ? "Salvar alterações"
-              : "Criar meu servidor"}
+              : "Criar comunidade"}
         </Button>
       </form>
       {server && onDelete && (
@@ -211,7 +217,7 @@ export function ServerDialog({
           size="sm"
           onClick={onDelete}
         >
-          Excluir servidor e seus dados
+          Excluir comunidade e seus dados
         </Button>
       )}
     </Modal>
@@ -258,11 +264,7 @@ export function ChannelDialog({
       await onSubmit({ name: cleanName, type, categoryId: categoryId || null });
       onClose();
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível salvar o canal.",
-      );
+      setError(friendlyUiError(issue, "Não foi possível salvar o canal."));
     } finally {
       setBusy(false);
     }
@@ -313,8 +315,8 @@ export function ChannelDialog({
             disabled={Boolean(channel)}
             options={[
               { value: "text", label: "Texto" },
-              { value: "voice", label: "Voz · P2P até 5 pessoas" },
-              { value: "stage", label: "Palco · transmissão P2P" },
+              { value: "voice", label: "Voz" },
+              { value: "stage", label: "Palco e tela" },
             ]}
           />
         </Field>
@@ -382,11 +384,7 @@ export function CategoryDialog({
       await onSubmit({ name: name.trim() });
       onClose();
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível salvar a categoria.",
-      );
+      setError(friendlyUiError(issue, "Não foi possível salvar a categoria."));
     } finally {
       setBusy(false);
     }
@@ -454,9 +452,7 @@ export function CategoryDialog({
                 .then(onClose)
                 .catch((issue) =>
                   setError(
-                    issue instanceof Error
-                      ? issue.message
-                      : "Falha ao excluir.",
+                    friendlyUiError(issue, "Não foi possível excluir a categoria."),
                   ),
                 );
             }
@@ -516,11 +512,7 @@ export function ProfileDialog({
       });
       onClose();
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível salvar seu perfil.",
-      );
+      setError(friendlyUiError(issue, "Não foi possível salvar seu perfil."));
     } finally {
       setBusy(false);
     }
@@ -543,7 +535,7 @@ export function ProfileDialog({
         <Field
           id="profile-avatar"
           label="Foto de perfil"
-          help="Imagem otimizada, até 90 KB."
+          help="Escolha uma imagem para seu perfil."
         >
           <AvatarUpload
             id="profile-avatar"
@@ -626,47 +618,182 @@ export function ProfileDialog({
 }
 
 export function InviteDialog({
-  url,
+  userId,
+  serverName,
+  invites,
   busy,
+  error,
+  onCreate,
   onCopy,
+  onRevoke,
+  onSend,
   onClose,
 }: {
-  url: string;
+  userId: string;
+  serverName: string;
+  invites: Invite[];
   busy: boolean;
-  onCopy: () => void;
+  error: string;
+  onCreate: (maxUses: number, expiresInHours: number) => Promise<void>;
+  onCopy: (url: string) => Promise<void>;
+  onRevoke: (invite: Invite) => Promise<void>;
+  onSend: (invite: InviteCardData, friendUids: string[]) => Promise<void>;
   onClose: () => void;
 }) {
+  const [tab, setTab] = useState<"link" | "friends">("link");
+  const [maxUses, setMaxUses] = useState("100");
+  const [expiresInHours, setExpiresInHours] = useState("168");
+  const [selectedInviteCode, setSelectedInviteCode] = useState("");
+  const [selectedFriends, setSelectedFriends] = useState<string[]>([]);
+  const [friendLinks, setFriendLinks] = useState<{ uid: string }[]>([]);
+  const [profiles, setProfiles] = useState<Map<string, UserProfile>>(new Map());
+  const [friendsLoading, setFriendsLoading] = useState(true);
+  const [friendsError, setFriendsError] = useState("");
+  const [friendsRetryVersion, setFriendsRetryVersion] = useState(0);
+  const [sendError, setSendError] = useState("");
+  const [sending, setSending] = useState(false);
+  const allInvites = invites;
+  const isActiveInvite = (invite: Invite) => invite.expiresAt.toMillis() > Date.now() && invite.useCount < invite.maxUses;
+  const activeShareable = allInvites.filter((invite) => !invite.legacy && isActiveInvite(invite));
+  const selectedInvite = activeShareable.find((invite) => invite.code === selectedInviteCode) ?? activeShareable[0];
+
+  useEffect(() => {
+    if (!selectedInviteCode && activeShareable[0]) setSelectedInviteCode(activeShareable[0].code);
+    else if (selectedInviteCode && !activeShareable.some((invite) => invite.code === selectedInviteCode)) setSelectedInviteCode(activeShareable[0]?.code ?? "");
+  }, [selectedInviteCode, activeShareable.map((invite) => invite.code).join("|")]);
+
+  useEffect(() => {
+    let active = true;
+    let stopProfiles: () => void = () => undefined;
+    setFriendsLoading(true);
+    setFriendsError("");
+    const stopFriends = subscribeFriends(userId, (links) => {
+      if (!active) return;
+      setFriendLinks(links);
+      stopProfiles();
+      if (!links.length) {
+        setProfiles(new Map());
+        setFriendsLoading(false);
+        return;
+      }
+      stopProfiles = subscribeProfiles(links.map((link) => link.uid), (value) => {
+        if (active) { setProfiles(value); setFriendsLoading(false); }
+      }, (issue) => {
+        if (active) { setFriendsError(socialErrorMessage(issue, "Não foi possível carregar seus amigos.")); setFriendsLoading(false); }
+      });
+    }, (issue) => {
+      if (active) { setFriendsError(socialErrorMessage(issue, "Não foi possível carregar seus amigos.")); setFriendsLoading(false); }
+    });
+    return () => { active = false; stopFriends(); stopProfiles(); };
+  }, [userId, friendsRetryVersion]);
+
+  function inviteUrl(invite: Invite) {
+    if (!invite.legacy) return `${location.origin}${invitePath(invite.code)}`;
+    const url = new URL(import.meta.env.BASE_URL, location.origin);
+    url.searchParams.set("invite", `${invite.serverId}.${invite.code}`);
+    return url.toString();
+  }
+
+  function inviteStatus(invite: Invite) {
+    if (invite.expiresAt.toMillis() <= Date.now()) return "Expirado";
+    if (invite.useCount >= invite.maxUses) return "Usos esgotados";
+    return `${invite.maxUses - invite.useCount} usos restantes`;
+  }
+
+  async function sendToFriends() {
+    if (!selectedInvite || !selectedFriends.length || sending) return;
+    setSending(true);
+    setSendError("");
+    try {
+      await onSend({
+        code: selectedInvite.code,
+        serverId: selectedInvite.serverId,
+        serverName: selectedInvite.serverName,
+        description: selectedInvite.serverDescription ?? "",
+        serverIconDataUrl: selectedInvite.serverIconDataUrl ?? null,
+      }, selectedFriends);
+      setSelectedFriends([]);
+    } catch (issue) {
+      setSendError(friendlyUiError(issue, "Não foi possível enviar os convites."));
+    } finally {
+      setSending(false);
+    }
+  }
+
   return (
-    <Modal label="Convide alguém" onClose={onClose}>
-      <ModalHeading
-        eyebrow="COMPARTILHE O ESPAÇO"
-        title="Convide alguém"
-        description="O link expira em sete dias e pode ser usado por até cem pessoas."
-      />
-      {busy ? (
-        <div className="dialog-wait">
-          <LoaderCircle className="spin" size={16} />
-          Criando convite…
-        </div>
+    <Modal label="Convidar pessoas" onClose={onClose} wide>
+      <ModalHeading eyebrow="COMPARTILHE A COMUNIDADE" title="Convidar pessoas" description={`Escolha como convidar para ${serverName}.`} />
+      <div className="invite-dialog__tabs" role="tablist" aria-label="Forma de convite">
+        <button role="tab" aria-selected={tab === "link"} onClick={() => setTab("link")}>Link</button>
+        <button role="tab" aria-selected={tab === "friends"} onClick={() => setTab("friends")}>Amigos</button>
+      </div>
+      {tab === "link" ? (
+        <>
+          <div className="invite-options">
+            <Field id="invite-expiry" label="Validade">
+              <Select id="invite-expiry" value={expiresInHours} onChange={(event) => setExpiresInHours(event.target.value)} options={[
+                { value: "1", label: "1 hora" },
+                { value: "24", label: "1 dia" },
+                { value: "168", label: "7 dias" },
+                { value: "720", label: "30 dias" },
+              ]} />
+            </Field>
+            <Field id="invite-uses" label="Usos máximos">
+              <Select id="invite-uses" value={maxUses} onChange={(event) => setMaxUses(event.target.value)} options={[
+                { value: "1", label: "Uma pessoa" },
+                { value: "10", label: "10 pessoas" },
+                { value: "50", label: "50 pessoas" },
+                { value: "100", label: "100 pessoas" },
+              ]} />
+            </Field>
+          </div>
+          {error && <ModalError>{error}</ModalError>}
+          <Button className="modal-submit" disabled={busy} onClick={() => void onCreate(Number(maxUses), Number(expiresInHours))} leading={busy ? <LoaderCircle className="spin" size={16} /> : <Link2 size={16} />}>
+            {busy ? "Criando link…" : "Criar link"}
+          </Button>
+          <div className="invite-links">
+            <h3 className="invite-links__title">Links de convite</h3>
+            {!allInvites.length ? <div className="invite-dialog__empty">Seus links aparecerão aqui.</div> : allInvites.map((invite) => (
+              <article className="invite-link-row" key={`${invite.legacy ? "old" : "new"}-${invite.code}`}>
+                <div className="invite-link-row__info">
+                  <b>{inviteStatus(invite)}</b>
+                  <small>Válido até {invite.expiresAt.toDate().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })} · {invite.useCount}/{invite.maxUses} usos</small>
+                </div>
+                <div className="invite-link-row__actions">
+                  <button type="button" aria-label="Copiar link" title="Copiar link" disabled={!isActiveInvite(invite)} onClick={() => void onCopy(inviteUrl(invite))}><Copy size={15} /></button>
+                  <button type="button" className="is-danger" aria-label="Revogar link" title="Revogar link" onClick={() => {
+                    if (window.confirm("Revogar este link? Ninguém mais poderá usá-lo.")) void onRevoke(invite);
+                  }}><Trash2 size={15} /></button>
+                </div>
+              </article>
+            ))}
+          </div>
+        </>
       ) : (
         <>
-          <div className="invite-url-box">
-            {url || "O convite aparecerá aqui."}
-          </div>
-          <Button
-            className="modal-submit"
-            disabled={!url}
-            onClick={onCopy}
-            leading={<Copy size={16} />}
-          >
-            Copiar link
+          <Field id="invite-friend-link" label="Link para enviar">
+            <Select id="invite-friend-link" value={selectedInvite?.code ?? ""} onChange={(event) => setSelectedInviteCode(event.target.value)} options={activeShareable.map((invite) => ({ value: invite.code, label: `${invite.maxUses - invite.useCount} usos · até ${invite.expiresAt.toDate().toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}` }))} disabled={!activeShareable.length} />
+          </Field>
+          {!activeShareable.length && <div className="invite-dialog__empty">Crie um link na aba Link antes de enviar aos amigos.</div>}
+          {friendsLoading ? <div className="dialog-wait"><LoaderCircle className="spin" size={16} /> Carregando amigos…</div> : friendsError ? <div className="invite-dialog__empty" role="alert">{friendsError}<button type="button" onClick={() => setFriendsRetryVersion((value) => value + 1)}><RotateCcw size={13} /> Tentar novamente</button></div> : !friendLinks.length ? <div className="invite-dialog__empty">Adicione amigos para enviar convites por mensagem.</div> : (
+            <div className="invite-friend-list" role="group" aria-label="Selecionar amigos">
+              {friendLinks.map(({ uid }) => {
+                const friend = profiles.get(uid);
+                return <label className="invite-friend-row" key={uid}>
+                  <input type="checkbox" checked={selectedFriends.includes(uid)} onChange={(event) => setSelectedFriends((current) => event.target.checked ? [...current, uid] : current.filter((item) => item !== uid))} />
+                  <Avatar path={friend?.avatarDataUrl} name={friend?.displayName ?? "Pessoa"} seed={uid} size="sm" />
+                  <span><b>{friend?.displayName ?? "Pessoa"}</b><small>{friend?.publicId ? `ID ${friend.publicId}` : "Amigo"}</small></span>
+                </label>;
+              })}
+            </div>
+          )}
+          {(sendError || error) && <ModalError>{sendError || error}</ModalError>}
+          <Button className="modal-submit" disabled={!selectedInvite || !selectedFriends.length || sending || busy} onClick={() => void sendToFriends()} leading={sending ? <LoaderCircle className="spin" size={16} /> : <Send size={16} />}>
+            {sending ? "Enviando…" : `Enviar convite${selectedFriends.length ? ` (${selectedFriends.length})` : ""}`}
           </Button>
-          <p className="invite-security">
-            <LockKeyhole size={14} />
-            Somente pessoas com o link conseguem solicitar entrada.
-          </p>
         </>
       )}
+      <p className="invite-security"><LockKeyhole size={14} /> Quem tiver o link poderá entrar enquanto ele estiver ativo.</p>
     </Modal>
   );
 }
@@ -713,7 +840,7 @@ export function InviteJoinDialog({
           <span>
             <b>{invite.serverName}</b>
             <small>
-              {invite.useCount} de {invite.maxUses} vagas usadas
+              {invite.useCount} de {invite.maxUses} usos
             </small>
           </span>
         </div>
@@ -732,7 +859,7 @@ export function InviteJoinDialog({
         }
         trailing={!busy && <ArrowRight size={16} />}
       >
-        {busy ? "Entrando…" : "Aceitar convite"}
+        {busy ? invite ? "Entrando…" : "Abrindo convite…" : "Aceitar convite"}
       </Button>
     </Modal>
   );

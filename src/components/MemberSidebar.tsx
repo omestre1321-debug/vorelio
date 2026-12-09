@@ -118,7 +118,7 @@ export function MemberSidebar({
   const [selectedMember, setSelectedMember] = useState<ServerMember | null>(null);
   return (
     <>
-      <aside className="member-sidebar" aria-label="Membros do servidor">
+      <aside className="member-sidebar" aria-label="Membros da comunidade">
         <header className="member-sidebar-title">
           <span>MEMBROS</span>
           <b><i className="online-dot" />{onlineCount} online</b>
@@ -171,10 +171,6 @@ export function MemberSidebar({
             </div>
           )}
         </div>
-        <footer className="member-footer">
-          <span>VOZ P2P</span>
-          <p>Salas para até cinco pessoas. Algumas redes podem exigir TURN.</p>
-        </footer>
       </aside>
       {selectedMember && <MemberProfileCard member={selectedMember} currentUserId={currentUserId} onOpenConversation={onOpenConversation} onClose={() => setSelectedMember(null)} />}
     </>

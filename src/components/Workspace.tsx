@@ -8,6 +8,7 @@ import {
   MessageCircle,
   MessageSquarePlus,
   Moon,
+  CircleHelp,
   Plus,
   Shield,
   Sun,
@@ -25,6 +26,7 @@ import { FriendsHub } from "./FriendsHub";
 import { SocialSidebar } from "./SocialSidebar";
 import { DirectMessageView } from "./DirectMessageView";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { HelpDialog } from "./HelpDialog";
 import { ChatView } from "./ChatView";
 import { MemberSidebar } from "./MemberSidebar";
 import { VoiceRoom } from "./VoiceRoom";
@@ -48,17 +50,24 @@ import {
   deleteChannel,
   deleteServer,
   getInvite,
+  getInviteByCode,
+  revokeInvite as revokeServerInvite,
+  subscribeServerInvites,
   reorderChannels,
   renameServer,
   updateCategory,
   updateChannel,
 } from "../services/servers";
-import { openDirectConversation, socialErrorMessage } from "../services/social";
+import { openDirectConversation, sendDirectMessage, socialErrorMessage } from "../services/social";
+import { friendlyUiError } from "../copy";
+import { inviteCodeFromPath } from "../utils/inviteRoute";
 import { parseWorkspaceView, sameWorkspaceView, writeWorkspaceView, type WorkspaceView } from "../utils/workspaceView";
 import type {
   Category,
   Channel,
   ChannelType,
+  Invite,
+  InviteCardData,
   LivePresence,
   Presence,
   Server,
@@ -146,8 +155,9 @@ export function Workspace({
   const [mobileMembersOpen, setMobileMembersOpen] = useState(false);
   const [watchScreenTarget, setWatchScreenTarget] = useState<string | null>(null);
   const [addFriendSignal, setAddFriendSignal] = useState(0);
-  const [inviteUrl, setInviteUrl] = useState("");
   const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteRecords, setInviteRecords] = useState<Invite[]>([]);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [inviteInfo, setInviteInfo] =
     useState<Awaited<ReturnType<typeof getInvite>>>(null);
   const [inviteError, setInviteError] = useState("");
@@ -215,14 +225,20 @@ export function Workspace({
       })
       .catch((issue) => {
         setInviteInfo(null);
-        setInviteError(
-          issue instanceof Error
-            ? issue.message
-            : "Não foi possível abrir o convite.",
-        );
+        setInviteError(friendlyUiError(issue, "Não foi possível abrir o convite."));
         setDialog("join-invite");
       });
   }, []);
+  useEffect(() => {
+    if (dialog !== "invite" || !activeServer) {
+      setInviteRecords([]);
+      return;
+    }
+    setInviteError("");
+    return subscribeServerInvites(activeServer.id, setInviteRecords, (issue) => {
+      setInviteError(socialErrorMessage(issue, "Não foi possível carregar os links."));
+    });
+  }, [dialog, activeServer?.id]);
   useEffect(() => {
     const closePanels = () => {
       setMobileChannelsOpen(false);
@@ -279,7 +295,7 @@ export function Workspace({
       return;
     }
     await renameServer(activeServer.id, values);
-    setToast("Servidor atualizado.");
+    setToast("Comunidade atualizada.");
   }
   async function addChannel(values: {
     name: string;
@@ -327,7 +343,7 @@ export function Workspace({
     if (
       !activeServer ||
       !window.confirm(
-        `Excluir #${channel.name} e as mensagens armazenadas nele?`,
+        `Excluir #${channel.name} e suas mensagens?`,
       )
     )
       return;
@@ -365,40 +381,54 @@ export function Workspace({
       const nextServer = servers.find((server) => server.id !== activeServer.id);
       navigate(nextServer ? { type: "server", serverId: nextServer.id, channelId: "" } : { type: "home" }, true);
       setDialog(null);
-      setToast("Servidor removido.");
+      setToast("Comunidade removida.");
     } catch (issue) {
-      setToast(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível excluir o servidor.",
-      );
+      setToast(friendlyUiError(issue, "Não foi possível excluir a comunidade."));
     }
   }
-  async function makeInvite() {
+  function openInvites() {
     if (!activeServer) return;
+    setInviteError("");
     setDialog("invite");
+  }
+  async function makeInvite(maxUses: number, expiresInHours: number) {
+    if (!activeServer) return;
     setInviteBusy(true);
-    setInviteUrl("");
+    setInviteError("");
     try {
-      const invite = await createInvite(activeServer.id, userId);
-      setInviteUrl(invite.url);
+      await createInvite(activeServer.id, userId, maxUses, expiresInHours);
+      setToast("Link criado.");
     } catch (issue) {
-      setInviteError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível criar o convite.",
-      );
+      setInviteError(friendlyUiError(issue, "Não foi possível criar o link."));
     } finally {
       setInviteBusy(false);
     }
   }
-  async function copyInvite() {
+  async function copyInvite(url: string) {
     try {
-      await navigator.clipboard.writeText(inviteUrl);
-      setToast("Link de convite copiado.");
+      await navigator.clipboard.writeText(url);
+      setToast("Link copiado.");
     } catch {
-      setInviteError("Este navegador não permitiu copiar o link.");
+      setInviteError("Não foi possível copiar. Selecione e copie o link manualmente.");
     }
+  }
+  async function revokeInvite(invite: Invite) {
+    if (!activeServer) return;
+    try {
+      await revokeServerInvite(invite.code, activeServer.id, Boolean(invite.legacy));
+      setToast("Link revogado.");
+    } catch (issue) {
+      setInviteError(socialErrorMessage(issue, "Não foi possível revogar o link."));
+    }
+  }
+  async function sendInvitesToFriends(invite: InviteCardData, friendUids: string[]) {
+    let sent = 0;
+    for (const friendUid of friendUids) {
+      const conversationId = await openDirectConversation(userId, friendUid);
+      await sendDirectMessage(userId, conversationId, `Convite para ${invite.serverName}`, [], undefined, invite);
+      sent += 1;
+    }
+    setToast(sent === 1 ? "Convite enviado por mensagem." : `Convite enviado para ${sent} amigos.`);
   }
   async function openInviteInput() {
     const raw = inviteInput.trim();
@@ -407,17 +437,35 @@ export function Workspace({
       return;
     }
     let value = raw;
+    let directCode = /^[a-f0-9]{48}$/i.test(raw) ? raw : null;
     try {
-      const url = new URL(raw);
+      const url = new URL(raw, location.origin);
+      directCode ??= inviteCodeFromPath(url.pathname);
       value = url.searchParams.get("invite") ?? raw;
     } catch {
       const match = raw.match(/[?&]invite=([^&]+)/);
       if (match) value = decodeURIComponent(match[1]);
     }
+    if (directCode) {
+      setInviteBusy(true);
+      setInviteError("");
+      setInviteInfo(null);
+      setDialog("join-invite");
+      try {
+        const info = await getInviteByCode(directCode);
+        setInviteInfo(info);
+        if (!info) setInviteError("Este convite expirou ou não está disponível.");
+      } catch (issue) {
+        setInviteError(friendlyUiError(issue, "Não foi possível abrir o convite."));
+      } finally {
+        setInviteBusy(false);
+      }
+      return;
+    }
     const split = value.indexOf(".");
     if (split < 1) {
       setInviteError(
-        "O convite precisa incluir o código e o identificador do servidor.",
+        "Confira o link ou o código do convite e tente novamente.",
       );
       return;
     }
@@ -433,11 +481,7 @@ export function Workspace({
       setInviteInfo(info);
       if (!info) setInviteError("Este convite expirou ou não está disponível.");
     } catch (issue) {
-      setInviteError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível abrir o convite.",
-      );
+      setInviteError(friendlyUiError(issue, "Não foi possível abrir o convite."));
     } finally {
       setInviteBusy(false);
     }
@@ -457,11 +501,7 @@ export function Workspace({
       setInviteInfo(null);
       setToast("Você entrou na comunidade.");
     } catch (issue) {
-      setInviteError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível entrar na comunidade.",
-      );
+      setInviteError(friendlyUiError(issue, "Não foi possível entrar na comunidade."));
     } finally {
       setInviteBusy(false);
     }
@@ -500,6 +540,7 @@ export function Workspace({
         onSelect={selectServer}
         onCreate={() => setDialog("create-server")}
         onSettings={() => setDialog("profile")}
+        onHelp={() => setHelpOpen(true)}
         theme={theme}
         onToggleTheme={onToggleTheme}
       />
@@ -547,7 +588,7 @@ export function Workspace({
           onCreateChannel={openCreateChannel}
           onCreateCategory={() => setDialog("create-category")}
           onEditServer={() => setDialog("edit-server")}
-          onInvite={() => void makeInvite()}
+          onInvite={openInvites}
           onEditChannel={openEditChannel}
           onDeleteChannel={(channel) => void removeChannel(channel)}
           onMoveChannel={(channel, direction) =>
@@ -577,7 +618,7 @@ export function Workspace({
             <h2>Seu espaço começa aqui.</h2>
             <p>Crie uma comunidade ou entre por um convite.</p>
             <button onClick={() => setDialog("create-server")}>
-              <Plus size={15} /> Criar servidor
+              <Plus size={15} /> Criar comunidade
             </button>
           </div>
           <div className="sidebar-account">
@@ -625,6 +666,9 @@ export function Workspace({
             onClick={onToggleTheme}
           >
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <button className="mobile-menu-button" aria-label="Ajuda" onClick={() => setHelpOpen(true)}>
+            <CircleHelp size={16} />
           </button>
           {activeSection === "servers" && <button
             className="mobile-menu-button"
@@ -718,7 +762,7 @@ export function Workspace({
                 className="button-primary"
                 onClick={() => setDialog("create-server")}
               >
-                <Plus size={16} /> Criar servidor <ArrowRight size={15} />
+                <Plus size={16} /> Criar comunidade <ArrowRight size={15} />
               </button>
               <form
                 className="invite-join-form"
@@ -861,11 +905,17 @@ export function Workspace({
           onSave={onProfileSave}
         />
       )}
-      {dialog === "invite" && (
+      {dialog === "invite" && activeServer && (
         <InviteDialog
-          url={inviteUrl}
+          userId={userId}
+          serverName={activeServer.name}
+          invites={inviteRecords}
           busy={inviteBusy}
-          onCopy={() => void copyInvite()}
+          error={inviteError}
+          onCreate={makeInvite}
+          onCopy={copyInvite}
+          onRevoke={revokeInvite}
+          onSend={sendInvitesToFriends}
           onClose={() => {
             setDialog(null);
             setInviteError("");
@@ -896,7 +946,8 @@ export function Workspace({
           {toast}
         </div>
       )}
-      {inviteError && dialog !== "join-invite" && (
+      {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+      {inviteError && dialog !== "join-invite" && dialog !== "invite" && (
         <div className="workspace-toast workspace-toast-error" role="alert">
           {inviteError}
           <button onClick={() => setInviteError("")}>×</button>

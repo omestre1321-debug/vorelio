@@ -1,0 +1,9 @@
+.help-dialog__header { display: flex; align-items: center; gap: 14px; margin: 2px 40px 24px 0; }
+.help-dialog__icon { display: grid; width: 42px; height: 42px; flex: none; place-items: center; border: 1px solid rgb(var(--accent-rgb) / 20%); border-radius: 13px; background: rgb(var(--accent-rgb) / 10%); color: var(--accent-strong); }
+.help-dialog__header h2 { margin: 0; color: var(--text); font: 700 25px/1.2 var(--font-display); }
+.help-dialog__header p { margin: 5px 0 0; color: var(--text-muted); font-size: 12px; line-height: 1.5; }
+.help-dialog__topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.help-dialog__topics article { padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-2); }
+.help-dialog__topics h3 { margin: 0 0 6px; color: var(--text); font-size: 12px; }
+.help-dialog__topics p { margin: 0; color: var(--text-soft); font-size: 11px; line-height: 1.6; }
+@media (max-width: 560px) { .help-dialog__topics { grid-template-columns: 1fr; } }

@@ -2,12 +2,14 @@ import { useEffect, useState } from "react";
 import { BrandSymbol } from "./components/Brand";
 import { CircleHelp } from "lucide-react";
 import { AuthPage } from "./pages/AuthPage";
+import { InvitePage } from "./pages/InvitePage";
 import { LandingPage } from "./pages/LandingPage";
 import { Workspace } from "./components/Workspace";
 import { useAuth } from "./hooks/useAuth";
 import { usePresence } from "./hooks/usePresence";
 import { logout, saveProfile } from "./services/auth";
 import type { Presence } from "./types/models";
+import { inviteCodeFromPath, workspacePathForServer } from "./utils/inviteRoute";
 type View = "landing" | "login" | "register";
 type Theme = "dark" | "light";
 function initialTheme(): Theme {
@@ -29,7 +31,23 @@ export default function App() {
   } = useAuth();
   const [globalError, setGlobalError] = useState("");
   const [view, setView] = useState<View>("landing");
+  const [pathname, setPathname] = useState(() => window.location.pathname);
   const [theme, setTheme] = useState<Theme>(initialTheme);
+  const inviteCode = inviteCodeFromPath(pathname);
+  useEffect(() => {
+    const syncPath = () => setPathname(window.location.pathname);
+    window.addEventListener("popstate", syncPath);
+    return () => window.removeEventListener("popstate", syncPath);
+  }, []);
+  function leaveInvite() {
+    window.history.replaceState(null, "", import.meta.env.BASE_URL);
+    setPathname(window.location.pathname);
+    setView("landing");
+  }
+  function finishInvite(serverId: string) {
+    window.history.replaceState(null, "", workspacePathForServer(serverId));
+    setPathname(window.location.pathname);
+  }
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document
@@ -86,6 +104,8 @@ export default function App() {
         <p>Conectando seu espaço…</p>
       </main>
     );
+  if (!user && inviteCode && view === "landing" && !profileError)
+    return <InvitePage code={inviteCode} onAuth={setView} onBack={leaveInvite} onJoined={finishInvite} theme={theme} onToggleTheme={toggleTheme} />;
   if (!user && view === "landing" && !profileError)
     return (
       <LandingPage onAuth={setView} theme={theme} onToggleTheme={toggleTheme} />
@@ -103,6 +123,8 @@ export default function App() {
         onToggleTheme={toggleTheme}
       />
     );
+  if (inviteCode)
+    return <InvitePage code={inviteCode} userId={user.uid} onAuth={setView} onBack={leaveInvite} onJoined={finishInvite} theme={theme} onToggleTheme={toggleTheme} />;
   return (
     <>
       <Workspace

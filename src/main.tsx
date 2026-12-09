@@ -12,6 +12,8 @@ import "./styles/auth.css";
 import "./styles/chat-polish.css";
 import "./styles/voice-room.css";
 import "./styles/social.css";
+import "./styles/help.css";
+import "./styles/invites.css";
 const root = document.getElementById("root");
 if (!root) throw new Error("Elemento #root não encontrado.");
 createRoot(root).render(

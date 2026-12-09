@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { AlertCircle, ArrowLeft, Check, FileText, Paperclip, Pencil, Reply, RotateCcw, Send, ShieldBan, Trash2, X } from "lucide-react";
+import { AlertCircle, ArrowLeft, ArrowRight, Check, FileText, Paperclip, Pencil, Reply, RotateCcw, Send, ShieldBan, Trash2, X } from "lucide-react";
 import { Avatar } from "./Avatar";
 import { AvatarWithStatus } from "./AvatarWithStatus";
 import { Button } from "./ui/Button";
@@ -17,6 +17,8 @@ import {
 } from "../services/social";
 import { subscribePresence } from "../hooks/usePresence";
 import type { Attachment, ChatMessage, DirectMessageConversation, LivePresence, UserProfile } from "../types/models";
+import { ServerIcon } from "./ServerIcon";
+import { invitePath } from "../utils/inviteRoute";
 
 function timeLabel(value: ChatMessage["createdAt"]) {
   try { return value?.toDate().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) ?? ""; }
@@ -113,7 +115,7 @@ export function DirectMessageView({
     setBusy(true);
     try {
       const remaining = Math.max(0, 2 - attachments.length);
-      if (!remaining) throw new Error("Anexe no máximo dois arquivos por mensagem.");
+      if (!remaining) throw new Error("Você pode anexar até dois arquivos por mensagem.");
       const selected = Array.from(files).slice(0, remaining);
       const ready = await Promise.all(selected.map(prepareAttachment));
       setAttachments((current) => [...current, ...ready].slice(0, 2));
@@ -198,7 +200,7 @@ export function DirectMessageView({
           <div className="dm-welcome">
             <AvatarWithStatus path={other?.avatarDataUrl} name={other?.displayName ?? "Pessoa"} seed={otherUid} size="lg" presence={presence} ringColor="var(--bg)" />
             <h2>{other?.displayName ?? "Sua conversa"}</h2>
-            <p>Esta é uma conversa privada entre vocês. Envie a primeira mensagem.</p>
+            <p>Esta conversa é só entre vocês. Envie a primeira mensagem.</p>
           </div>
         )}
         {!loadError && messages.map((message) => {
@@ -215,6 +217,11 @@ export function DirectMessageView({
                 {isEditing ? (
                   <div className="dm-edit-form"><textarea value={editText} maxLength={4000} onChange={(event) => setEditText(event.target.value)} /><button onClick={() => void saveEdit(message.id)} disabled={busy} aria-label="Salvar edição"><Check size={15} /></button><button onClick={() => setEditingId(null)} aria-label="Cancelar edição"><X size={15} /></button></div>
                 ) : message.content && <p className="dm-message__text">{message.content}</p>}
+                {message.inviteCard && <a className="dm-invite-card" href={invitePath(message.inviteCard.code)}>
+                  <ServerIcon iconDataUrl={message.inviteCard.serverIconDataUrl} name={message.inviteCard.serverName} seed={message.inviteCard.serverId} size="md" />
+                  <span className="dm-invite-card__copy"><small>Convite para a comunidade</small><b>{message.inviteCard.serverName}</b><span>{message.inviteCard.description || "Entre e participe da conversa."}</span></span>
+                  <span className="dm-invite-card__action">Ver convite <ArrowRight size={13} /></span>
+                </a>}
                 {!!message.attachments?.length && <div className="dm-attachments">{message.attachments.map(attachmentView)}</div>}
                 <div className="dm-message__actions">
                   <button onClick={() => setReplyTo(message.id)} aria-label="Responder"><Reply size={13} /> Responder</button>
@@ -243,7 +250,7 @@ export function DirectMessageView({
           <textarea value={text} onChange={(event) => setText(event.target.value)} onKeyDown={onComposerKeyDown} placeholder={`Mensagem para ${other?.displayName ?? "esta pessoa"}`} maxLength={4000} rows={1} aria-label="Mensagem direta" />
           <Button type="submit" disabled={busy || (!text.trim() && !attachments.length)} leading={<Send size={15} />} aria-label="Enviar mensagem">Enviar</Button>
         </div>
-        <small>Enter envia · Shift + Enter quebra a linha · anexos compactados no Firestore (até 2).</small>
+        <small>Enter envia · Shift + Enter quebra a linha</small>
       </form>
     </div>
   );

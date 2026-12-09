@@ -48,6 +48,8 @@ jobs:
           VITE_RTC_TURN_USERNAME: ${{ vars.VITE_RTC_TURN_USERNAME || secrets.VITE_RTC_TURN_USERNAME }}
           VITE_RTC_TURN_CREDENTIAL: ${{ vars.VITE_RTC_TURN_CREDENTIAL || secrets.VITE_RTC_TURN_CREDENTIAL }}
           VITE_FIREBASE_USE_EMULATORS: 'false'
+      - name: Prepare direct invitation links
+        run: cp dist/index.html dist/404.html
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

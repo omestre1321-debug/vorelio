@@ -16,7 +16,6 @@ import {
   Play,
   ShieldCheck,
   Square,
-  Star,
   Sun,
   UsersRound,
   Volume2,
@@ -26,63 +25,11 @@ import { Badge } from "../components/ui/Badge";
 import { Button } from "../components/ui/Button";
 import { Container, Section } from "../components/ui/Layout";
 import { BrandLockup, BrandSymbol } from "../components/Brand";
+import { uiCopy } from "../copy";
 
 type AuthMode = "login" | "register";
-const features = [
-  {
-    icon: MessageSquareText,
-    title: "Conversas com contexto",
-    copy: "Canais e mensagens pensados para encontrar a conversa certa sem ruído.",
-    status: "Disponível",
-    tone: "success" as const,
-  },
-  {
-    icon: Headphones,
-    title: "Voz que aproxima",
-    copy: "Converse com microfone, câmera opcional e controles de áudio em salas ao vivo.",
-    status: "Beta · até 5 pessoas",
-    tone: "success" as const,
-  },
-  {
-    icon: MonitorUp,
-    title: "Tela em conjunto",
-    copy: "Mostre sua tela para a sala e ajuste volume, qualidade e tela cheia.",
-    status: "Beta P2P",
-    tone: "success" as const,
-  },
-  {
-    icon: UsersRound,
-    title: "Comunidades próprias",
-    copy: "Servidores, canais e convites para dar forma ao espaço do seu grupo.",
-    status: "Disponível",
-    tone: "success" as const,
-  },
-  {
-    icon: ShieldCheck,
-    title: "Papéis e cuidado",
-    copy: "Permissões organizadas para manter cada conversa no lugar certo.",
-    status: "Base disponível",
-    tone: "accent" as const,
-  },
-];
-const questions = [
-  {
-    q: "O Vorelio funciona no navegador?",
-    a: "Sim. O Vorelio é um site responsivo; você acessa suas comunidades pelo navegador, sem instalar um aplicativo.",
-  },
-  {
-    q: "Posso criar um servidor privado?",
-    a: "Sim. Crie uma comunidade e convide pessoas pelo link. As conversas e os canais são protegidos pelas regras do Firebase.",
-  },
-  {
-    q: "Voz e transmissão de tela já funcionam?",
-    a: "Voz, câmera e compartilhamento P2P estão implementados para salas pequenas (até cinco pessoas). Você precisa publicar as Rules atuais do Firestore e Realtime Database; algumas redes também exigem um servidor TURN.",
-  },
-  {
-    q: "O Vorelio usa Firebase Storage?",
-    a: "Não. O projeto guarda avatares, ícones e anexos pequenos no Firestore, com limites de tamanho para evitar arquivos grandes.",
-  },
-];
+const featureIcons = [MessageSquareText, Headphones, MonitorUp, UsersRound, ShieldCheck];
+const { features, questions } = uiCopy.landing;
 export function LandingPage({
   onAuth,
   theme,
@@ -319,7 +266,7 @@ export function LandingPage({
                           <MonitorUp size={12} /> PRÉVIA DE TELA
                         </small>
                         <b>Uma ideia, vista em conjunto</b>
-                        <span>Mockup ilustrativo · transmissão P2P</span>
+                        <span>Compartilhamento ilustrativo</span>
                       </div>
                     </div>
                     <div className="product-composer">
@@ -374,31 +321,30 @@ export function LandingPage({
             </p>
           </div>
           <div className="feature-grid">
-            {features.map(
-              ({ icon: Icon, title, copy, status, tone }, index) => (
+            {features.map(({ title, copy, status, tone }, index) => {
+              const Icon = featureIcons[index];
+              return (
                 <article
                   className={`feature-card feature-card--${index + 1}`}
                   key={title}
                 >
                   <div className="feature-card-top">
-                    <span className="feature-icon">
-                      <Icon size={20} />
-                    </span>
+                    <span className="feature-icon"><Icon size={20} /></span>
                     <Badge tone={tone}>{status}</Badge>
                   </div>
                   <h3>{title}</h3>
                   <p>{copy}</p>
                   <span className="feature-index">0{index + 1}</span>
                 </article>
-              ),
-            )}
+              );
+            })}
           </div>
         </Section>
         <section className="screen-showcase" id="transmissao">
           <Container size="wide" gutter={0} className="screen-showcase-inner">
             <div className="screen-showcase-copy">
               <Badge tone="success" icon={<MonitorUp size={13} />}>
-                Beta · transmissão P2P
+                Versão beta
               </Badge>
               <h2>
                 Mais do que mostrar.
@@ -406,10 +352,8 @@ export function LandingPage({
                 <span>Compartilhe o momento.</span>
               </h2>
               <p>
-                Compartilhe uma janela ou a tela inteira com quem está na sala,
-                ajuste a qualidade e recupere o controle com um clique. O modo
-                P2P funciona melhor em salas pequenas; algumas redes exigem
-                TURN.
+                Compartilhe uma janela ou a tela inteira com quem está na sala.
+                Ajuste a qualidade e recupere o controle com um clique.
               </p>
               <Button
                 variant="secondary"
@@ -488,7 +432,7 @@ export function LandingPage({
             <BrandSymbol size={48} />
           </div>
           <div>
-            <Badge tone="success">Nosso jeito de estar junto</Badge>
+            <Badge tone="success">Nossa visão</Badge>
             <h2>
               Menos ruído.
               <br />
@@ -513,95 +457,6 @@ export function LandingPage({
               <b>Sua comunidade</b>
               <span>acesso por convite</span>
             </div>
-          </div>
-        </Section>
-        <Section
-          className="landing-section testimonial-section"
-          aria-labelledby="testimonial-title"
-          spacing={9}
-        >
-          <div className="section-heading section-heading--compact">
-            <Badge tone="neutral">Exemplos ilustrativos</Badge>
-            <h2 id="testimonial-title">
-              O que uma comunidade
-              <br />
-              <span>poderia dizer.</span>
-            </h2>
-            <p>
-              Os relatos abaixo são demonstrações de tom e não avaliações reais
-              de clientes.
-            </p>
-          </div>
-          <div className="testimonial-grid">
-            <article className="testimonial-card">
-              <div
-                className="testimonial-stars"
-                aria-label="Exemplo ilustrativo"
-              >
-                {Array.from({ length: 5 }, (_, index) => (
-                  <Star key={index} size={13} fill="currentColor" />
-                ))}
-              </div>
-              <blockquote>
-                “Finalmente um lugar onde cada projeto tem a conversa certa, sem
-                a gente se perder no caminho.”
-              </blockquote>
-              <div className="testimonial-author">
-                <span className="testimonial-avatar testimonial-avatar--violet">
-                  A
-                </span>
-                <span>
-                  <b>Alex, exemplo de comunidade</b>
-                  <small>Grupo criativo · relato ilustrativo</small>
-                </span>
-              </div>
-            </article>
-            <article className="testimonial-card">
-              <div
-                className="testimonial-stars"
-                aria-label="Exemplo ilustrativo"
-              >
-                {Array.from({ length: 5 }, (_, index) => (
-                  <Star key={index} size={13} fill="currentColor" />
-                ))}
-              </div>
-              <blockquote>
-                “O espaço parece nosso. Simples de entender, mas com tudo
-                organizado quando o grupo cresce.”
-              </blockquote>
-              <div className="testimonial-author">
-                <span className="testimonial-avatar testimonial-avatar--mint">
-                  R
-                </span>
-                <span>
-                  <b>Rafa, exemplo de comunidade</b>
-                  <small>Clube de leitura · relato ilustrativo</small>
-                </span>
-              </div>
-            </article>
-            <article className="testimonial-card">
-              <div
-                className="testimonial-stars"
-                aria-label="Exemplo ilustrativo"
-              >
-                {Array.from({ length: 5 }, (_, index) => (
-                  <Star key={index} size={13} fill="currentColor" />
-                ))}
-              </div>
-              <blockquote>
-                “É bom poder construir um cantinho digital no ritmo das pessoas,
-                sem precisar instalar nada.”
-              </blockquote>
-              <div className="testimonial-author">
-                <span className="testimonial-avatar testimonial-avatar--peach">
-                  C
-                </span>
-                <span>
-                  <b>Caio, exemplo de comunidade</b>
-                  <small>Equipe independente · relato ilustrativo</small>
-                </span>
-              </div>
-            </article>
           </div>
         </Section>
         <Section className="landing-section faq-section" id="faq" spacing={9}>
@@ -644,7 +499,7 @@ export function LandingPage({
               onClick={() => start("register")}
               trailing={<ArrowRight size={17} />}
             >
-              Criar conta
+              Começar agora
             </Button>
             <Button
               variant="secondary"
@@ -661,7 +516,7 @@ export function LandingPage({
           <a className="landing-brand" href="#top">
             <BrandLockup />
           </a>
-          <p>Um espaço para estar junto — do seu jeito.</p>
+          <p>Converse, organize e crie no seu ritmo.</p>
         </div>
         <div className="footer-links">
           <div>
@@ -683,9 +538,9 @@ export function LandingPage({
         </div>
         <div className="footer-bottom">
           <span>
-            © {new Date().getFullYear()} Vorelio. Feito para estar junto.
+            © {new Date().getFullYear()} Vorelio.
           </span>
-          <span>Conversas que encontram seu lugar.</span>
+
         </div>
       </footer>
     </div>

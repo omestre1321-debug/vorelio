@@ -128,7 +128,7 @@ export function AvatarUpload({
       )}
       {!selectedFile && lowResolution && (
         <small className="avatar-upload__warning" role="status">
-          Esta foto tem baixa resolução. O recorte será ampliado para 256 px e pode ficar menos nítido.
+          Esta foto pode ficar pouco nítida após o ajuste.
         </small>
       )}
       {!selectedFile && error && <small className="avatar-upload__error" role="alert">{error}</small>}

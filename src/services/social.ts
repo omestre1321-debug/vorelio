@@ -17,21 +17,23 @@ import {
 import { requireFirebase } from "../firebase";
 import { isValidPublicId } from "../utils/publicId";
 import { conversationDocumentId, friendRequestDocumentId } from "../utils/socialIds";
+import { friendlyUiError } from "../copy";
 import { normalizeChatMessage } from "../utils/messageData";
 import type {
   ChatMessage,
   DirectMessageConversation,
   FriendLink,
   FriendRequest,
+  InviteCardData,
   Presence,
   UserProfile,
 } from "../types/models";
 
 export function socialErrorMessage(issue: unknown, fallback: string) {
   const code = typeof issue === "object" && issue !== null && "code" in issue ? String(issue.code) : "";
-  if (code.includes("failed-precondition")) return "A lista ainda está sendo preparada. Publique os índices do Firestore e tente novamente.";
+  if (code.includes("failed-precondition")) return "Não foi possível carregar agora. Tente novamente em instantes.";
   if (code.includes("permission-denied")) return fallback;
-  return issue instanceof Error ? issue.message : fallback;
+  return friendlyUiError(issue, fallback);
 }
 
 function profileFromData(uid: string, data: DocumentData): UserProfile {
@@ -375,6 +377,7 @@ export async function sendDirectMessage(
   content: string,
   attachments: ChatMessage["attachments"] = [],
   replyToId?: string,
+  inviteCard?: InviteCardData,
 ) {
   const { db } = requireFirebase();
   const text = content.trim();
@@ -399,6 +402,7 @@ export async function sendDirectMessage(
       attachments: attachments ?? [],
     };
     if (replyToId) message.replyToId = replyToId;
+    if (inviteCard) message.inviteCard = inviteCard;
     transaction.set(messageRef, message);
     transaction.update(conversationRef, {
       lastMessage: (text || (attachments?.length === 1 ? "Enviou um arquivo" : "Enviou arquivos")).slice(0, 200),

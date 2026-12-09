@@ -80,7 +80,6 @@ function AttachmentCard({ attachment }: { attachment: Attachment }) {
       </span>
       <span>
         <b>{attachment.name}</b>
-        <small>{(attachment.size / 1024).toFixed(0)} KB · Firestore</small>
       </span>
     </a>
   );

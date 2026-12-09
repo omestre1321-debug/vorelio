@@ -25,7 +25,7 @@ export function useServers(userId: string | undefined) {
     setError("");
     const timer = window.setTimeout(() => {
       if (!active) return;
-      setError("O Firestore demorou para carregar suas comunidades. Verifique a conexão e tente novamente.");
+      setError("Suas comunidades estão demorando para carregar. Verifique sua conexão e tente novamente.");
       setLoading(false);
     }, INITIAL_LOAD_TIMEOUT);
     const unsubscribe = subscribeServerLinks(
@@ -37,10 +37,10 @@ export function useServers(userId: string | undefined) {
         setError("");
         setLoading(false);
       },
-      (message) => {
+      () => {
         if (!active) return;
         window.clearTimeout(timer);
-        setError(message);
+        setError("Não foi possível carregar suas comunidades. Verifique sua conexão e tente novamente.");
         setLoading(false);
       },
     );
@@ -98,7 +98,7 @@ export function useServerData(serverId: string | undefined) {
 
     const timer = window.setTimeout(() => {
       if (!active) return;
-      setError("Os dados desta comunidade demoraram para responder. Confira as regras e a conexão com o Firestore.");
+      setError("Esta comunidade está demorando para carregar. Verifique sua conexão e tente novamente.");
       setLoading(false);
     }, INITIAL_LOAD_TIMEOUT);
     const finishIfReady = () => {
@@ -126,10 +126,10 @@ export function useServerData(serverId: string | undefined) {
         firstCategories = true;
         finishIfReady();
       },
-      (issue) => {
+      () => {
         if (!active) return;
         window.clearTimeout(timer);
-        setError(issue.message);
+        setError("Não foi possível carregar as categorias. Verifique sua conexão e tente novamente.");
         setLoading(false);
       },
     );
@@ -141,10 +141,10 @@ export function useServerData(serverId: string | undefined) {
         firstChannels = true;
         finishIfReady();
       },
-      (issue) => {
+      () => {
         if (!active) return;
         window.clearTimeout(timer);
-        setError(issue.message);
+        setError("Não foi possível carregar os canais. Verifique sua conexão e tente novamente.");
         setLoading(false);
       },
     );
@@ -192,8 +192,8 @@ export function useServerData(serverId: string | undefined) {
               });
             }
             updateMembers();
-          }, (issue) => {
-            if (active) setError(issue.message);
+          }, () => {
+            if (active) setError("Não foi possível carregar os perfis desta comunidade.");
           }));
         }
         for (const member of memberDocs) {
@@ -208,10 +208,10 @@ export function useServerData(serverId: string | undefined) {
         firstMembers = true;
         finishIfReady();
       },
-      (issue) => {
+      () => {
         if (!active) return;
         window.clearTimeout(timer);
-        setError(issue.message);
+        setError("Não foi possível carregar os membros. Verifique sua conexão e tente novamente.");
         setLoading(false);
       },
     );

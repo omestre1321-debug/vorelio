@@ -27,4 +27,4 @@ if(app&&auth&&db&&realtimeDb&&env.VITE_FIREBASE_USE_EMULATORS==='true'){
     state.__vorelioEmulatorsConnected=true;
   }
 }
-export function requireFirebase(){if(!firebaseReady||!auth||!db||!realtimeDb)throw new Error('Configure as variáveis VITE_FIREBASE_* no arquivo .env para conectar ao Vorelio.');return{auth,db,realtimeDb};}
+export function requireFirebase(){if(!firebaseReady||!auth||!db||!realtimeDb)throw new Error('O acesso está temporariamente indisponível. Tente novamente mais tarde.');return{auth,db,realtimeDb};}

@@ -90,6 +90,7 @@ export interface ChatMessage {
   replyToId?: string | null;
   mentionIds?: string[];
   attachments?: Attachment[];
+  inviteCard?: InviteCardData;
   author?: UserProfile;
   reactions?: ReactionSummary[];
   pending?: boolean;
@@ -102,12 +103,25 @@ export interface ReactionSummary {
 }
 
 export interface Invite {
+  code: string;
   serverId: string;
+  serverName: string;
+  serverDescription: string;
+  serverIconDataUrl: string | null;
   createdBy: string;
   expiresAt: Timestamp;
   maxUses: number;
   useCount: number;
   createdAt: Timestamp;
+  legacy?: boolean;
+}
+
+export interface InviteCardData {
+  code: string;
+  serverId: string;
+  serverName: string;
+  description: string;
+  serverIconDataUrl: string | null;
 }
 
 export interface PresenceRecord {

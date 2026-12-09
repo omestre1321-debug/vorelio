@@ -94,15 +94,15 @@ export function SocialSidebar({
 
   return (
     <aside className="channel-sidebar social-sidebar">
-      <div className="mobile-server-picker" aria-label="Servidores">
-        {servers.map((server) => <button key={server.id} title={server.name} aria-label={`Abrir servidor ${server.name}`} onClick={() => onSelectServer(server)}>
+      <div className="mobile-server-picker" aria-label="Comunidades">
+        {servers.map((server) => <button key={server.id} title={server.name} aria-label={`Abrir comunidade ${server.name}`} onClick={() => onSelectServer(server)}>
           <ServerIcon iconDataUrl={server.iconDataUrl} name={server.name} seed={server.id} size="md" />
         </button>)}
-        <button className="mobile-server-add" onClick={onCreateServer} aria-label="Criar servidor"><Plus size={16} /></button>
+        <button className="mobile-server-add" onClick={onCreateServer} aria-label="Criar comunidade"><Plus size={16} /></button>
       </div>
       <div className="sidebar-brand-row">
         <BrandSymbol size={31} />
-        <span><b>Mensagens</b><small>Conexões do Vorelio</small></span>
+        <span><b>Mensagens</b><small>Amigos e conversas</small></span>
       </div>
       <div className="social-sidebar__content">
         <button className={`social-sidebar__friends ${isFriendsItemActive(view) ? "is-active" : ""}`} aria-current={isFriendsItemActive(view) ? "page" : undefined} onClick={onShowFriends}>

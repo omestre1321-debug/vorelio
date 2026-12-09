@@ -33,6 +33,7 @@ import {
   type VoiceRoomSession,
 } from "../services/voice";
 import type { Channel, LivePresence, ServerMember, UserProfile } from "../types/models";
+import { friendlyUiError } from "../copy";
 
 function RemoteMedia({
   stream,
@@ -365,10 +366,9 @@ export function VoiceRoom({
           onParticipants: (nextParticipants) => {
             if (mountedRef.current) handleParticipants(nextParticipants);
           },
-          onPresenceError: (issue) => {
+          onPresenceError: () => {
             if (!mountedRef.current) return;
-            const error = issue instanceof Error ? issue.message : "Falha ao consultar a presença da sala.";
-            setParticipantError(error);
+            setParticipantError("Não foi possível atualizar a lista. Tente novamente.");
             setParticipantLoading(false);
           },
           onPeerState: (uid, state) => {
@@ -412,7 +412,7 @@ export function VoiceRoom({
         await context.close().catch(() => undefined);
       if (mountedRef.current) {
         setParticipantLoading(false);
-        setError(issue instanceof Error ? issue.message : "Não foi possível entrar na sala.");
+        setError(friendlyUiError(issue, "Não foi possível entrar na sala."));
       }
     } finally {
       if (mountedRef.current) setJoining(false);
@@ -431,11 +431,7 @@ export function VoiceRoom({
       await session.setMuted(next);
       setMuted(next);
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível alterar o microfone.",
-      );
+      setError(friendlyUiError(issue, "Não foi possível alterar o microfone."));
     }
   }
 
@@ -446,7 +442,7 @@ export function VoiceRoom({
       await session.setDeafened(next);
       setDeafened(next);
     } catch (issue) {
-      setError(issue instanceof Error ? issue.message : "Não foi possível alterar o áudio recebido.");
+      setError(friendlyUiError(issue, "Não foi possível alterar o áudio recebido."));
     }
   }
 
@@ -464,11 +460,7 @@ export function VoiceRoom({
       setCameraEnabled(next);
       if (preview) setLocalStream(preview);
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível ativar a câmera.",
-      );
+      setError(friendlyUiError(issue, "Não foi possível ativar a câmera."));
     }
   }
 
@@ -480,11 +472,7 @@ export function VoiceRoom({
       setScreenStream(stream);
       setControlsVisible(true);
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "O navegador não permitiu compartilhar a tela.",
-      );
+      setError(friendlyUiError(issue, "O navegador não permitiu compartilhar a tela."));
     }
   }
 
@@ -495,11 +483,7 @@ export function VoiceRoom({
       setScreenStream(null);
       setControlsVisible(true);
     } catch (issue) {
-      setError(
-        issue instanceof Error
-          ? issue.message
-          : "Não foi possível encerrar a transmissão.",
-      );
+      setError(friendlyUiError(issue, "Não foi possível encerrar a transmissão."));
     }
   }
 
@@ -519,7 +503,7 @@ export function VoiceRoom({
     setScreenReady(false);
     setScreenPlayAttempt((value) => value + 1);
     try { await session?.retryConnections(); }
-    catch (issue) { setScreenPlaybackError(issue instanceof Error ? issue.message : "Não foi possível reconectar à transmissão."); }
+    catch (issue) { setScreenPlaybackError(friendlyUiError(issue, "Não foi possível reconectar à transmissão.")); }
   }
 
   async function clickToWatch() {
@@ -749,8 +733,7 @@ export function VoiceRoom({
                         : "Entrar na sala"}
                   </Button>
                   <small>
-                    Até 5 participantes nesta versão · conexões diretas entre
-                    navegadores
+                    Até 5 pessoas por sala.
                   </small>
                 </div>
               ) : (
@@ -830,7 +813,7 @@ export function VoiceRoom({
           {joined && (
             <div className="voice-room__local-state">
               <span>
-                <Signal size={14} /> Conexão direta ativa
+                <Signal size={14} /> Conectado à sala
               </span>
               <span>
                 {screenStream
@@ -911,8 +894,7 @@ export function VoiceRoom({
           <div className="voice-room__privacy">
             <ShieldCheck size={15} />
             <span>
-              Áudio e vídeo trafegam entre navegadores; a sinalização passa pelo
-              Firebase. Redes restritivas podem exigir TURN.
+              A sala é privada para quem faz parte da comunidade.
             </span>
           </div>
           {joined && (

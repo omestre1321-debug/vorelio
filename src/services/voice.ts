@@ -212,7 +212,7 @@ export async function joinVoiceRoom(
     (!options.receiveOnly && !navigator.mediaDevices?.getUserMedia) ||
     typeof RTCPeerConnection === "undefined"
   ) {
-    throw new Error("Este navegador não oferece recursos de voz WebRTC.");
+    throw new Error("Este navegador não oferece chamadas de voz.");
   }
   const { db } = requireFirebase();
   const rosterCollection = collection(db, "servers", serverId, "channels", channelId, "voiceParticipants");
@@ -227,7 +227,7 @@ export async function joinVoiceRoom(
     if (issue instanceof Error && issue.message.includes("aceita até")) throw issue;
     const code = typeof issue === "object" && issue !== null && "code" in issue ? String(issue.code) : "";
     console.error("[Vorelio] voice roster initial read failed", { code, message: issue instanceof Error ? issue.message : String(issue), serverId, channelId });
-    throw new Error("Não foi possível ler a lista da sala. Verifique as Rules do Firestore.");
+    throw new Error("Não foi possível carregar as pessoas da sala. Tente novamente.");
   }
 
   let microphone: MediaStream;
@@ -320,7 +320,7 @@ export async function joinVoiceRoom(
     } catch (error) {
       if (active)
         callbacks.onError(
-          "A sinalização de voz foi bloqueada pelas regras do Firestore.",
+          "A conexão de voz foi interrompida. Tente novamente.",
         );
       console.warn("Vorelio RTC candidate rejected", error);
     }
@@ -403,7 +403,7 @@ export async function joinVoiceRoom(
       (error) => {
         if (active)
           callbacks.onError(
-            "A sala não pôde abrir a negociação de voz no Firestore.",
+            "Não foi possível iniciar a chamada. Tente novamente.",
           );
         console.warn("Vorelio RTC offer listener failed", error);
       },
@@ -586,7 +586,7 @@ export async function joinVoiceRoom(
       } catch (error) {
         if (active)
           callbacks.onError(
-            "Não foi possível iniciar a sinalização de voz. Verifique as Rules do Firestore.",
+            "Não foi possível iniciar a chamada. Tente novamente.",
           );
         console.warn("Vorelio RTC offer failed", error);
         await disposePeer(remote.uid, false);
@@ -657,7 +657,7 @@ export async function joinVoiceRoom(
     microphone.getTracks().forEach((track) => track.stop());
     const code = typeof error === "object" && error !== null && "code" in error ? String(error.code) : "unknown";
     console.error("[Vorelio] Firestore voice roster write failed", { code, message: error instanceof Error ? error.message : String(error), serverId, channelId, uid: user.uid });
-    throw new Error("Não foi possível registrar sua presença. Verifique as Firestore Rules do canal.");
+    throw new Error("Não foi possível entrar na sala. Confira sua conexão e tente novamente.");
   }
   callbacks.onLocalStream(buildPreview(microphone, camera, screen));
   const rosterQuery = query(rosterCollection, orderBy("joinedAt", "asc"));
