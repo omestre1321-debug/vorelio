@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { Avatar } from "./Avatar";
+import { PublicIdCopy } from "./ui/PublicIdCopy";
 import type {
   Channel,
   Category,
@@ -333,9 +334,10 @@ export function ChannelSidebar(props: Props) {
           />
           <span>
             <b>{profile?.displayName ?? "Seu perfil"}</b>
-            <small>Ver perfil</small>
+            <small>{profile?.publicId ? `ID ${profile.publicId}` : "Ver perfil"}</small>
           </span>
         </button>
+        {profile?.publicId && <PublicIdCopy compact publicId={profile.publicId} />}
         <button
           className="quiet-icon"
           aria-label="Sair da conta"

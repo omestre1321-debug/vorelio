@@ -163,6 +163,7 @@ export function useServerData(serverId: string | undefined) {
               profileByUid.set(userDoc.id, {
                 uid: userDoc.id,
                 displayName: String(data.displayName || "Pessoa"),
+                publicId: typeof data.publicId === "string" ? data.publicId : "",
                 avatarDataUrl: typeof data.avatarDataUrl === "string" ? data.avatarDataUrl : null,
                 status: (["online", "idle", "dnd", "invisible"].includes(data.status) ? data.status : "online") as Presence,
                 customStatus: String(data.customStatus || ""),

@@ -254,3 +254,27 @@
   background: rgb(18 29 44 / 72%);
   backdrop-filter: blur(18px);
 }
+.public-id-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface-2);
+  color: var(--text-soft);
+  font: 600 12px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.public-id-copy:hover { border-color: var(--accent); color: var(--text); }
+.public-id-copy span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.public-id-copy--compact {
+  max-width: 108px;
+  padding: 7px 5px;
+  border: 0;
+  background: transparent;
+  font-size: 8px;
+}

@@ -8,6 +8,7 @@ export type ChannelType = "text" | "voice" | "stage";
 export interface UserProfile {
   uid: string;
   displayName: string;
+  publicId: string;
   avatarDataUrl: string | null;
   status: Presence;
   customStatus: string;
@@ -55,6 +56,29 @@ export interface Attachment {
   name: string;
   contentType: string;
   size: number;
+}
+
+export interface FriendRequest {
+  id: string;
+  from: string;
+  to: string;
+  status: "pending";
+  createdAt?: Timestamp;
+  profile?: UserProfile;
+}
+
+export interface FriendLink {
+  uid: string;
+  since?: Timestamp;
+}
+
+export interface DirectMessageConversation {
+  id: string;
+  members: string[];
+  lastMessage: string;
+  lastMessageAt?: Timestamp;
+  lastSenderId: string;
+  unreadCounts: Record<string, number>;
 }
 
 export interface ChatMessage {

@@ -17,9 +17,13 @@ import {
 import { BrandSymbol } from "./Brand";
 import { Avatar } from "./Avatar";
 import { Button } from "./ui/Button";
+import { PublicIdCopy } from "./ui/PublicIdCopy";
 import { Field } from "./ui/Field";
 import { Input } from "./ui/Input";
 import { ChannelSidebar } from "./ChannelSidebar";
+import { FriendsHub } from "./FriendsHub";
+import { SocialSidebar } from "./SocialSidebar";
+import { DirectMessageView } from "./DirectMessageView";
 import { ChatView } from "./ChatView";
 import { MemberSidebar } from "./MemberSidebar";
 import { VoiceRoom } from "./VoiceRoom";
@@ -48,6 +52,7 @@ import {
   updateCategory,
   updateChannel,
 } from "../services/servers";
+import { openDirectConversation, socialErrorMessage } from "../services/social";
 import type {
   Category,
   Channel,
@@ -101,6 +106,8 @@ export function Workspace({
   } = useServers(userId);
   const [activeServerId, setActiveServerId] = useState("");
   const [activeChannelId, setActiveChannelId] = useState("");
+  const [activeSection, setActiveSection] = useState<"servers" | "social">("servers");
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [dialog, setDialog] = useState<DialogType>(null);
   const [targetChannel, setTargetChannel] = useState<Channel | null>(null);
   const [targetCategory, setTargetCategory] = useState<Category | null>(null);
@@ -197,10 +204,29 @@ export function Workspace({
     return () => window.clearTimeout(timer);
   }, [toast]);
   function selectServer(server: Server) {
+    setActiveSection("servers");
+    setActiveConversationId(null);
     setActiveServerId(server.id);
     setActiveChannelId("");
     setMobileChannelsOpen(false);
     setMobileMembersOpen(false);
+  }
+  function openSocial() {
+    setActiveSection("social");
+    setActiveConversationId(null);
+    setMobileChannelsOpen(false);
+    setMobileMembersOpen(false);
+  }
+  async function openConversation(otherUid: string) {
+    try {
+      const id = await openDirectConversation(userId, otherUid);
+      setActiveSection("social");
+      setActiveConversationId(id);
+      setMobileChannelsOpen(false);
+      setToast("");
+    } catch (issue) {
+      setToast(socialErrorMessage(issue, "Não foi possível abrir a conversa."));
+    }
   }
   async function submitServer(values: {
     name: string;
@@ -209,6 +235,8 @@ export function Workspace({
   }) {
     if (!activeServer) {
       const id = await createServer(userId, values.name, values.description);
+      setActiveSection("servers");
+      setActiveConversationId(null);
       setActiveServerId(id);
       setActiveChannelId("");
       setToast("Seu espaço já pode receber a comunidade.");
@@ -424,18 +452,35 @@ export function Workspace({
 
   return (
     <main
-      className={`workspace-shell ${mobileChannelsOpen ? "mobile-channels-visible" : ""} ${mobileMembersOpen ? "mobile-members-visible" : ""}`}
+      className={`workspace-shell ${activeSection === "social" ? "workspace-shell--social" : ""} ${mobileChannelsOpen ? "mobile-channels-visible" : ""} ${mobileMembersOpen ? "mobile-members-visible" : ""}`}
     >
       <ServerRail
         servers={servers}
         activeId={activeServerId}
+        userId={userId}
+        activeSection={activeSection}
+        onOpenSocial={openSocial}
         onSelect={selectServer}
         onCreate={() => setDialog("create-server")}
         onSettings={() => setDialog("profile")}
         theme={theme}
         onToggleTheme={onToggleTheme}
       />
-      {activeServer ? (
+      {activeSection === "social" ? (
+        <SocialSidebar
+          userId={userId}
+          profile={profile}
+          presence={livePresence}
+          activeConversationId={activeConversationId ?? ""}
+          onShowFriends={() => setActiveConversationId(null)}
+          onSelectConversation={(conversation) => {
+            setActiveConversationId(conversation.id);
+            setMobileChannelsOpen(false);
+          }}
+          onProfile={() => setDialog("profile")}
+          onLogout={onLogout}
+        />
+      ) : activeServer ? (
         <ChannelSidebar
           server={activeServer}
           servers={servers}
@@ -502,9 +547,10 @@ export function Workspace({
               />
               <span>
                 <b>{profile.displayName}</b>
-                <small>Seu perfil</small>
+                <small>{profile.publicId ? `ID ${profile.publicId}` : "Seu perfil"}</small>
               </span>
             </button>
+            {profile.publicId && <PublicIdCopy compact publicId={profile.publicId} />}
             <button className="quiet-icon" aria-label="Sair" onClick={onLogout}>
               <LogOut size={16} />
             </button>
@@ -515,13 +561,13 @@ export function Workspace({
         <div className="mobile-topbar">
           <button
             className="mobile-menu-button"
-            aria-label="Abrir canais"
+            aria-label={activeSection === "social" ? "Abrir mensagens" : "Abrir canais"}
             onClick={() => setMobileChannelsOpen(true)}
           >
             <ChevronDown size={18} />
           </button>
           <BrandSymbol size={28} />
-          <b>{activeServer?.name ?? "Vorelio"}</b>
+          <b>{activeSection === "social" ? (activeConversationId ? "Mensagem direta" : "Amigos") : activeServer?.name ?? "Vorelio"}</b>
           <span />
           <button
             className="mobile-menu-button"
@@ -532,15 +578,27 @@ export function Workspace({
           >
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
-          <button
+          {activeSection === "servers" && <button
             className="mobile-menu-button"
             aria-label="Mostrar membros"
             onClick={() => setMobileMembersOpen(true)}
           >
             <Users size={17} />
-          </button>
+          </button>}
         </div>
-        {serversLoading || (workspaceLoading && activeServer) ? (
+        {activeSection === "social" ? (
+          activeConversationId ? (
+            <DirectMessageView
+              key={activeConversationId}
+              conversationId={activeConversationId}
+              userId={userId}
+              profile={profile}
+              onBack={() => setActiveConversationId(null)}
+            />
+          ) : (
+            <FriendsHub userId={userId} onOpenConversation={(friendUid) => void openConversation(friendUid)} />
+          )
+        ) : serversLoading || (workspaceLoading && activeServer) ? (
           <div
             className="workspace-skeleton"
             aria-busy="true"
@@ -637,12 +695,12 @@ export function Workspace({
           </div>
         )}
       </section>
-      {activeServer && (
+      {activeSection === "servers" && activeServer && (
         <MemberSidebar members={members} onlineCount={onlineCount} />
       )}
       {!mobileChannelsOpen && !mobileMembersOpen && (
         <nav className="mobile-bottom-nav" aria-label="Navegação do espaço">
-          <button onClick={() => setMobileChannelsOpen(true)}>
+          <button onClick={() => { setActiveSection("servers"); setActiveConversationId(null); setMobileChannelsOpen(true); }}>
             <Building2 size={18} />
             <span>Espaços</span>
           </button>
@@ -650,6 +708,7 @@ export function Workspace({
             className="mobile-bottom-nav__active"
             aria-current="page"
             onClick={() => {
+              if (activeSection === "social") setActiveConversationId(null);
               setMobileChannelsOpen(false);
               setMobileMembersOpen(false);
             }}
@@ -657,9 +716,9 @@ export function Workspace({
             <MessageCircle size={18} />
             <span>Chat</span>
           </button>
-          <button onClick={() => setMobileMembersOpen(true)}>
+          <button onClick={() => { if (activeSection === "social") setMobileChannelsOpen(true); else { openSocial(); setMobileChannelsOpen(true); } }}>
             <Users size={18} />
-            <span>Pessoas</span>
+            <span>{activeSection === "social" ? "Mensagens" : "Pessoas"}</span>
           </button>
           <button onClick={() => setDialog("profile")}>
             <UserRound size={18} />

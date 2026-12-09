@@ -9,13 +9,13 @@ import {
 } from "firebase/auth";
 import {
   doc,
-  getDoc,
+  runTransaction,
   serverTimestamp,
-  setDoc,
   updateDoc,
 } from "firebase/firestore";
 import { requireFirebase } from "../firebase";
 import type { Presence, UserProfile } from "../types/models";
+import { generatePublicId, isValidPublicId } from "../utils/publicId";
 const inFlightProfiles = new Map<string, Promise<UserProfile>>();
 const pendingDisplayNames = new Map<string, string>();
 function profileName(value: string) {
@@ -42,49 +42,81 @@ export function ensureProfile(user: FirebaseUser): Promise<UserProfile> {
 }
 async function ensureProfileOnce(user: FirebaseUser): Promise<UserProfile> {
   const { db } = requireFirebase();
-  const reference = doc(db, "users", user.uid);
-  const current = await getDoc(reference);
-  if (current.exists()) return profileFromData(user, current.data());
+  const profileRef = doc(db, "users", user.uid);
   const pendingName = user.email
     ? pendingDisplayNames.get(user.email.trim().toLowerCase())
     : undefined;
-  const profile: UserProfile = {
-    uid: user.uid,
-    displayName: profileName(
-      pendingName || user.displayName || user.email?.split("@")[0] || "Pessoa",
-    ),
-    avatarDataUrl: null,
-    status: "online",
-    customStatus: "",
-  };
-  try {
-    await setDoc(reference, {
-      displayName: profile.displayName,
+  const displayName = profileName(
+    pendingName || user.displayName || user.email?.split("@")[0] || "Pessoa",
+  );
+
+  return runTransaction(db, async (transaction) => {
+    const current = await transaction.get(profileRef);
+    const currentData = current.exists() ? current.data() : {};
+    const currentId = typeof currentData.publicId === "string" && isValidPublicId(currentData.publicId)
+      ? currentData.publicId
+      : "";
+
+    if (currentId) {
+      const currentIdRef = doc(db, "userIds", currentId);
+      const currentMapping = await transaction.get(currentIdRef);
+      if (currentMapping.exists() && currentMapping.data().uid === user.uid) {
+        return profileFromData(user, currentData, currentId, displayName);
+      }
+      if (!currentMapping.exists()) {
+        transaction.set(currentIdRef, { uid: user.uid, createdAt: serverTimestamp() });
+        return profileFromData(user, currentData, currentId, displayName);
+      }
+      throw new Error("O ID público deste perfil está em conflito. Entre em contato com o suporte.");
+    }
+
+    let publicId = "";
+    let publicIdRef = doc(db, "userIds", "pending");
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const candidate = generatePublicId();
+      const candidateRef = doc(db, "userIds", candidate);
+      const mapping = await transaction.get(candidateRef);
+      if (!mapping.exists()) {
+        publicId = candidate;
+        publicIdRef = candidateRef;
+        break;
+      }
+    }
+    if (!publicId) throw new Error("Não foi possível reservar um ID público. Tente novamente.");
+
+    transaction.set(publicIdRef, { uid: user.uid, createdAt: serverTimestamp() });
+    if (current.exists()) {
+      transaction.update(profileRef, { publicId, updatedAt: serverTimestamp() });
+      return profileFromData(user, { ...currentData, publicId }, publicId, displayName);
+    }
+
+    const profile = {
+      displayName,
+      publicId,
       avatarDataUrl: null,
       status: "online",
       customStatus: "",
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
-    });
-    return profile;
-  } catch (error) {
-    const raced = await getDoc(reference).catch(() => null);
-    if (raced?.exists()) return profileFromData(user, raced.data());
-    throw error;
-  }
+    };
+    transaction.set(profileRef, profile);
+    return { uid: user.uid, displayName, publicId, avatarDataUrl: null, status: "online", customStatus: "" };
+  });
 }
+
 function profileFromData(
   user: FirebaseUser,
   data: Record<string, unknown>,
+  publicId: string,
+  fallbackName: string,
 ): UserProfile {
   return {
     uid: user.uid,
-    displayName: String(data.displayName || user.displayName || "Pessoa"),
-    avatarDataUrl:
-      typeof data.avatarDataUrl === "string" ? data.avatarDataUrl : null,
+    displayName: String(data.displayName || fallbackName || "Pessoa"),
+    publicId,
+    avatarDataUrl: typeof data.avatarDataUrl === "string" ? data.avatarDataUrl : null,
     status: isPresence(data.status) ? data.status : "online",
-    customStatus:
-      typeof data.customStatus === "string" ? data.customStatus : "",
+    customStatus: typeof data.customStatus === "string" ? data.customStatus : "",
   };
 }
 function isPresence(value: unknown): value is Presence {

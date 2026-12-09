@@ -43,6 +43,50 @@
   margin: 0 0 var(--space-1);
   background: var(--line);
 }
+.rail-social-button {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 43px;
+  height: 43px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.16s, color 0.16s, border-radius 0.16s;
+}
+.rail-social-button:hover,
+.rail-social-button.is-active {
+  border-radius: 12px;
+  border-color: rgb(var(--accent-rgb) / 38%);
+  background: rgb(var(--accent-rgb) / 12%);
+  color: var(--accent-strong);
+}
+.rail-social-button > i {
+  position: absolute;
+  left: -16px;
+  width: 4px;
+  height: 18px;
+  border-radius: 0 4px 4px 0;
+  background: var(--accent);
+  opacity: 0;
+}
+.rail-social-button.is-active > i { opacity: 1; }
+.rail-social-button > span {
+  position: absolute;
+  top: -4px;
+  right: -6px;
+  min-width: 16px;
+  padding: 2px 4px;
+  border-radius: 8px;
+  background: var(--danger);
+  color: white;
+  font-size: 9px;
+  font-weight: 700;
+  line-height: 1;
+}
 .server-tile,
 .server-add-button,
 .rail-settings {

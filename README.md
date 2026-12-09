@@ -5,13 +5,15 @@
 ## Etapa base implementada
 
 - Landing page responsiva, login/cadastro com validação de e-mail e senha e acesso com Google; perfil com nome, avatar compacto e presença.
+- Identidade SVG própria (três direções documentadas, favicon e variantes monocromáticas); veja `docs/brand-preview.html`.
+- ID público imutável de 8 caracteres, pedidos de amizade, amigos/online/pendentes/bloqueados, presença social e DMs com não lidas, visto, respostas, edição e anexos compactados.
 - Servidores, ícones, categorias/canais, convites e entrada por convite.
 - Chat Firestore em tempo real com paginação, resposta, edição/exclusão, reações, menções, indicador de digitação e anexos pequenos.
 - Voz, câmera e compartilhamento de tela P2P com WebRTC, sinalização Firestore e presença efêmera no Realtime Database; limite inicial de cinco participantes.
 - Quatro colunas no desktop e navegação adaptada para celular.
 - Rules de Firestore e Realtime Database, Hosting para SPA e workflow GitHub Pages.
 
-O WebRTC usa STUN público e conexões diretas; redes restritivas podem exigir TURN. Ainda faltam DMs/amigos, contadores de não lidas, gestão visual de cargos/permissões, banimentos e preferências avançadas de dispositivos.
+O WebRTC usa STUN público e conexões diretas; redes restritivas podem exigir TURN. Ainda faltam gestão visual de cargos/permissões, banimentos e preferências avançadas de dispositivos.
 
 ## Sem Firebase Storage
 
@@ -22,8 +24,12 @@ Limites intencionais: avatares até 90 KB, ícones até 120 KB, no máximo 2 ane
 ## Estrutura Firebase
 
 ```text
-users/{uid}                                      # perfil mínimo, sem e-mail
+users/{uid}                                      # perfil mínimo, publicId, sem e-mail
 users/{uid}/serverLinks/{serverId}                # índice de comunidades por usuário
+users/{uid}/friends/{friendUid}                   # amizades recíprocas
+users/{uid}/blocked/{blockedUid}                  # bloqueios do proprietário
+userIds/{publicId}                                # reserva imutável do ID público
+friendRequests/{fromUid}~{toUid}                  # pedidos direcionais
 servers/{serverId}
   members/{uid}                                   # cargo, entrada e convite usado
   categories/{categoryId}
@@ -33,11 +39,13 @@ servers/{serverId}
       reactions/{uid_emoji}
     typing/{uid}                                   # presença transitória com expiração
   invites/{code}                                  # expiração e limite de usos
+dmConversations/{uidMenor}~{uidMaior}              # conversa direta e unreadCounts
+  messages/{messageId}                            # texto, resposta e anexos compactados
 RTDB /status/{uid}                                # online/offline + lastChanged
 RTDB /voiceRooms/{serverId}/{channelId}/participants/{uid} # presença e estados de mídia
 ```
 
-O Firestore usa índices simples nativos; `firestore.indexes.json` não precisa de índices compostos para as consultas atuais. As Rules restringem documentos a usuários autenticados, membros, cargos e permissões de canal.
+`firestore.indexes.json` inclui índices compostos para pedidos recebidos/enviados e a lista de DMs. As Rules restringem perfil, pedidos, amizades, bloqueios e DMs; consulte `docs/social-data-model.md`.
 
 ## Configurar e rodar localmente
 
@@ -57,10 +65,10 @@ Abra `http://localhost:5173`. Se `.env` estiver incompleto, a tela orienta conec
 
 Rules incluídas:
 
-- `firestore.rules` — perfis, membership/cargos, convites, canais, mensagens, menções, reações, typing e signaling WebRTC (SDP/ICE).
+- `firestore.rules` — perfis/IDs públicos, amizades, bloqueios, DMs, membership/cargos, convites, canais, mensagens, menções, reações, typing e signaling WebRTC (SDP/ICE).
 - `database.rules.json` — status próprio em `/status/{uid}` e presença de voz vinculada ao UID em `/voiceRooms/.../participants/{uid}`.
 
-O Firebase Storage foi removido do `firebase.json` e o site não faz chamadas ao Storage. As Rules do Firestore/RTDB **precisam ser aplicadas ao projeto** para habilitar servidores, voz, vídeo e compartilhamento. Para voz, o domínio deve estar em HTTPS (GitHub Pages já oferece isso), o navegador precisa permitir microfone/tela e as novas Rules devem estar publicadas. Para implantá-las com Firebase CLI autorizado:
+O Firebase Storage foi removido do `firebase.json` e o site não faz chamadas ao Storage. As Rules e os índices do Firestore/RTDB **precisam ser aplicados ao projeto** para habilitar servidores, amigos, DMs, voz, vídeo e compartilhamento. Para as estruturas sociais, use também `firebase deploy --only firestore:rules,firestore:indexes` conforme `docs/social-data-model.md`. Para voz, o domínio deve estar em HTTPS (GitHub Pages já oferece isso), o navegador precisa permitir microfone/tela e as novas Rules devem estar publicadas. Para implantá-las com Firebase CLI autorizado:
 
 ```bash
 npx firebase login
@@ -92,6 +100,6 @@ O guia de estilo, paleta, tipografia, tokens e componentes base estão em `docs/
 
 ## Verificações e etapas seguintes
 
-`npm test`, `npm run typecheck` e o build Vite foram usados para validar a etapa base. A autenticação depende de habilitar Email/Password e Google e os domínios autorizados; as operações Firestore dependem de Rules publicadas corretamente.
+`npm test` e `npm run typecheck` passaram nesta etapa. O build Vite local não terminou no limite de memória disponível; o workflow de GitHub Actions deve validar o bundle após o push. A autenticação depende de habilitar Email/Password e Google e os domínios autorizados; as operações sociais dependem de Rules e índices publicados corretamente.
 
 A sinalização do WebRTC fica nos documentos `rtcSessions`; o áudio e o vídeo trafegam P2P e não são armazenados no Firebase. O limite de cinco participantes evita sobrecarregar uma malha P2P pequena. Para ampliar salas e melhorar redes restritivas, configure TURN ou migre a mídia para um SFU como LiveKit.

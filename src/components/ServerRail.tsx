@@ -1,10 +1,15 @@
-import { Moon, Plus, Settings2, Sun } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Moon, Plus, Settings2, Sun, UsersRound } from "lucide-react";
 import { BrandSymbol } from "./Brand";
 import { Avatar } from "./Avatar";
 import type { Server } from "../types/models";
+import { subscribeFriendRequests } from "../services/social";
 export function ServerRail({
   servers,
   activeId,
+  userId,
+  activeSection,
+  onOpenSocial,
   onSelect,
   onCreate,
   onSettings,
@@ -13,12 +18,17 @@ export function ServerRail({
 }: {
   servers: Server[];
   activeId: string;
+  userId: string;
+  activeSection: "servers" | "social";
+  onOpenSocial: () => void;
   onSelect: (server: Server) => void;
   onCreate: () => void;
   onSettings: () => void;
   theme: "dark" | "light";
   onToggleTheme: () => void;
 }) {
+  const [pendingCount, setPendingCount] = useState(0);
+  useEffect(() => subscribeFriendRequests(userId, (incoming) => setPendingCount(incoming.length), () => undefined), [userId]);
   return (
     <nav className="server-rail" aria-label="Servidores">
       <button
@@ -29,6 +39,16 @@ export function ServerRail({
         <BrandSymbol size={40} />
       </button>
       <div className="rail-rule" />
+      <button
+        className={`rail-social-button ${activeSection === "social" ? "is-active" : ""}`}
+        onClick={onOpenSocial}
+        aria-label={pendingCount ? `Amigos, ${pendingCount} pedidos pendentes` : "Amigos e mensagens"}
+        title="Amigos e mensagens"
+      >
+        <UsersRound size={19} />
+        {pendingCount > 0 && <span>{pendingCount > 9 ? "9+" : pendingCount}</span>}
+        <i />
+      </button>
       {servers.map((server, index) => (
         <button
           key={server.id}

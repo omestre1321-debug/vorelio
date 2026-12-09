@@ -3,6 +3,18 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
+    function validPublicId(value) {
+      return value is string && value.matches('^[A-HJ-KM-NP-Z2-9]{8}$');
+    }
+    function userPath(userId) { return /databases/$(database)/documents/users/$(userId); }
+    function userIdPath(publicId) { return /databases/$(database)/documents/userIds/$(publicId); }
+    function friendPath(userId, friendUid) { return /databases/$(database)/documents/users/$(userId)/friends/$(friendUid); }
+    function blockedPath(userId, blockedUid) { return /databases/$(database)/documents/users/$(userId)/blocked/$(blockedUid); }
+    function hasBlockBetween(userA, userB) {
+      return exists(blockedPath(userA, userB)) || exists(blockedPath(userB, userA));
+    }
+    function friendRequestPath(requestId) { return /databases/$(database)/documents/friendRequests/$(requestId); }
+    function conversationPath(conversationId) { return /databases/$(database)/documents/dmConversations/$(conversationId); }
     function serverPath(serverId) { return /databases/$(database)/documents/servers/$(serverId); }
     function memberPath(serverId, userId) { return /databases/$(database)/documents/servers/$(serverId)/members/$(userId); }
     function channelPath(serverId, channelId) { return /databases/$(database)/documents/servers/$(serverId)/channels/$(channelId); }
@@ -37,6 +49,9 @@ service cloud.firestore {
         && item.dataUrl is string && item.dataUrl.size() <= 180000
         && item.name is string && item.name.size() <= 120
         && item.contentType in ['image/webp', 'application/pdf', 'text/plain']
+        && ((item.contentType == 'image/webp' && item.dataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$'))
+          || (item.contentType == 'application/pdf' && item.dataUrl.matches('^data:application/pdf;base64,[A-Za-z0-9+/]+={0,2}$'))
+          || (item.contentType == 'text/plain' && item.dataUrl.matches('^data:text/plain;base64,[A-Za-z0-9+/]+={0,2}$')))
         && item.size is int && item.size <= 122880;
     }
     function validInlineAttachments(items) {
@@ -56,28 +71,82 @@ service cloud.firestore {
         && getAfter(path).data.useCount == get(path).data.useCount + 1
         && getAfter(path).data.useCount <= get(path).data.maxUses;
     }
+    function validFriendshipCreation(userId, friendUid) {
+      let requestPath = friendRequestPath(request.resource.data.requestId);
+      return signedIn()
+        && request.resource.data.keys().hasOnly(['uid', 'since', 'requestId'])
+        && request.resource.data.uid == friendUid
+        && request.resource.data.since == request.time
+        && request.resource.data.requestId is string
+        && exists(requestPath)
+        && get(requestPath).data.status == 'pending'
+        && get(requestPath).data.to == uid()
+        && ((userId == uid() && get(requestPath).data.from == friendUid)
+          || (friendUid == uid() && get(requestPath).data.from == userId))
+        && !hasBlockBetween(userId, friendUid)
+        && getAfter(friendPath(friendUid, userId)).data.uid == userId;
+    }
+    function validConversationMembers(conversationId, members) {
+      return members is list && members.size() == 2
+        && members[0] is string && members[1] is string
+        && members[0] < members[1]
+        && conversationId.split('~').size() == 2
+        && conversationId.split('~')[0] == members[0]
+        && conversationId.split('~')[1] == members[1];
+    }
+    function canReadConversation(conversationId) {
+      let conversation = get(conversationPath(conversationId)).data;
+      return signedIn() && conversation.members is list
+        && conversation.members.hasAny([uid()])
+        && !hasBlockBetween(conversation.members[0], conversation.members[1]);
+    }
 
     match /users/{userId} {
       allow get, list: if signedIn();
       allow create: if signedIn() && uid() == userId
-        && request.resource.data.keys().hasOnly(['displayName', 'avatarDataUrl', 'status', 'customStatus', 'createdAt', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['displayName', 'publicId', 'avatarDataUrl', 'status', 'customStatus', 'createdAt', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 32
+        && validPublicId(request.resource.data.publicId)
         && request.resource.data.status in ['online', 'idle', 'dnd', 'invisible']
         && (request.resource.data.avatarDataUrl == null || (request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 140000 && request.resource.data.avatarDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')))
         && request.resource.data.get('customStatus', '') is string
-        && request.resource.data.get('customStatus', '').size() <= 64;
+        && request.resource.data.get('customStatus', '').size() <= 64
+        && existsAfter(userIdPath(request.resource.data.publicId))
+        && getAfter(userIdPath(request.resource.data.publicId)).data.uid == uid();
       allow update: if signedIn() && uid() == userId
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'avatarDataUrl', 'status', 'customStatus', 'updatedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'publicId', 'avatarDataUrl', 'status', 'customStatus', 'updatedAt'])
         && request.resource.data.displayName is string
         && request.resource.data.displayName.size() >= 2
         && request.resource.data.displayName.size() <= 32
         && request.resource.data.status in ['online', 'idle', 'dnd', 'invisible']
         && (request.resource.data.avatarDataUrl == null || (request.resource.data.avatarDataUrl is string && request.resource.data.avatarDataUrl.size() <= 140000 && request.resource.data.avatarDataUrl.matches('^data:image/webp;base64,[A-Za-z0-9+/]+={0,2}$')))
         && request.resource.data.get('customStatus', '') is string
-        && request.resource.data.get('customStatus', '').size() <= 64;
+        && request.resource.data.get('customStatus', '').size() <= 64
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['publicId'])
+          || ((!('publicId' in resource.data) || !validPublicId(resource.data.publicId))
+            && validPublicId(request.resource.data.publicId)
+            && existsAfter(userIdPath(request.resource.data.publicId))
+            && getAfter(userIdPath(request.resource.data.publicId)).data.uid == uid()));
       allow delete: if signedIn() && uid() == userId;
+      match /friends/{friendUid} {
+        allow get: if signedIn() && (userId == uid() || friendUid == uid());
+        allow list: if signedIn() && userId == uid();
+        allow create: if validFriendshipCreation(userId, friendUid);
+        allow update: if false;
+        allow delete: if signedIn() && (userId == uid() || friendUid == uid());
+      }
+      match /blocked/{blockedUid} {
+        allow get, list: if signedIn() && userId == uid();
+        allow create: if signedIn() && userId == uid() && blockedUid != uid()
+          && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+          && request.resource.data.uid == blockedUid
+          && request.resource.data.createdAt == request.time
+          && exists(userPath(blockedUid));
+        allow update: if false;
+        allow delete: if signedIn() && userId == uid();
+      }
       match /serverLinks/{serverId} {
         allow get, list: if signedIn() && uid() == userId;
         allow create: if signedIn() && uid() == userId
@@ -93,6 +162,136 @@ service cloud.firestore {
           && (role(serverId) == 'owner' || request.resource.data.role != 'admin')
           && getAfter(memberPath(serverId, userId)).data.role == request.resource.data.role;
         allow delete: if signedIn() && (uid() == userId || canManage(serverId));
+      }
+    }
+
+    match /userIds/{publicId} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() && validPublicId(publicId)
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == uid()
+        && request.resource.data.createdAt == request.time
+        && getAfter(userPath(uid())).data.publicId == publicId;
+      allow update, delete: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow get: if signedIn() && requestId.split('~').hasAny([uid()]);
+      allow list: if signedIn() && (resource.data.from == uid() || resource.data.to == uid());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['from', 'to', 'status', 'createdAt'])
+        && request.resource.data.from == uid()
+        && request.resource.data.to is string && request.resource.data.to != uid()
+        && request.resource.data.status == 'pending'
+        && requestId.split('~').size() == 2
+        && requestId.split('~')[0] == request.resource.data.from
+        && requestId.split('~')[1] == request.resource.data.to
+        && request.resource.data.createdAt == request.time
+        && exists(userPath(request.resource.data.to))
+        && !hasBlockBetween(request.resource.data.from, request.resource.data.to)
+        && !exists(friendPath(request.resource.data.from, request.resource.data.to))
+        && !exists(friendPath(request.resource.data.to, request.resource.data.from));
+      allow update: if false;
+      allow delete: if signedIn() && resource.data.status == 'pending'
+        && (resource.data.from == uid() || resource.data.to == uid());
+    }
+
+    match /dmConversations/{conversationId} {
+      function otherMember() {
+        return resource.data.members[0] == uid() ? resource.data.members[1] : resource.data.members[0];
+      }
+      function validMessageUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        let counts = request.resource.data.unreadCounts;
+        let currentCounts = resource.data.unreadCounts;
+        let other = otherMember();
+        return changed.hasOnly(['lastMessage', 'lastMessageAt', 'lastSenderId', 'updatedAt', 'unreadCounts'])
+          && request.resource.data.members == resource.data.members
+          && request.resource.data.lastSenderId == uid()
+          && request.resource.data.lastMessage is string
+          && request.resource.data.lastMessage.size() <= 200
+          && request.resource.data.lastMessageAt == request.time
+          && request.resource.data.updatedAt == request.time
+          && counts is map
+          && counts.keys().hasOnly(resource.data.members)
+          && counts.keys().hasAll(resource.data.members)
+          && counts.get(uid(), 0) == currentCounts.get(uid(), 0)
+          && counts.get(other, 0) == currentCounts.get(other, 0) + 1;
+      }
+      function validReadUpdate() {
+        let changed = request.resource.data.diff(resource.data).affectedKeys();
+        let counts = request.resource.data.unreadCounts;
+        let currentCounts = resource.data.unreadCounts;
+        let other = otherMember();
+        return changed.hasOnly(['unreadCounts'])
+          && changed.hasAny(['unreadCounts'])
+          && request.resource.data.members == resource.data.members
+          && counts is map
+          && counts.keys().hasOnly(resource.data.members)
+          && counts.keys().hasAll(resource.data.members)
+          && counts.get(uid(), 0) == 0
+          && counts.get(other, 0) == currentCounts.get(other, 0);
+      }
+      allow get: if signedIn() && (
+        (!exists(conversationPath(conversationId))
+          && conversationId.split('~').hasAny([uid()]))
+        || (resource.data.members is list
+          && resource.data.members.hasAny([uid()])
+          && !hasBlockBetween(resource.data.members[0], resource.data.members[1])));
+      allow list: if signedIn() && resource.data.members is list
+        && resource.data.members.hasAny([uid()])
+        && !hasBlockBetween(resource.data.members[0], resource.data.members[1]);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['members', 'createdAt', 'updatedAt', 'lastMessage', 'lastMessageAt', 'lastSenderId', 'unreadCounts'])
+        && validConversationMembers(conversationId, request.resource.data.members)
+        && request.resource.data.members.hasAny([uid()])
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.lastMessageAt == request.time
+        && request.resource.data.lastMessage == ''
+        && request.resource.data.lastSenderId == ''
+        && request.resource.data.unreadCounts is map
+        && request.resource.data.unreadCounts.keys().hasOnly(request.resource.data.members)
+        && request.resource.data.unreadCounts.keys().hasAll(request.resource.data.members)
+        && request.resource.data.unreadCounts.get(request.resource.data.members[0], -1) == 0
+        && request.resource.data.unreadCounts.get(request.resource.data.members[1], -1) == 0
+        && exists(friendPath(request.resource.data.members[0], request.resource.data.members[1]))
+        && exists(friendPath(request.resource.data.members[1], request.resource.data.members[0]))
+        && !hasBlockBetween(request.resource.data.members[0], request.resource.data.members[1]);
+      allow update: if signedIn() && resource.data.members is list
+        && resource.data.members.hasAny([uid()])
+        && !hasBlockBetween(resource.data.members[0], resource.data.members[1])
+        && (validMessageUpdate() || validReadUpdate());
+      allow delete: if signedIn() && resource.data.members is list
+        && resource.data.members.hasAny([uid()])
+        && resource.data.members.size() == 2
+        && existsAfter(blockedPath(uid(), otherMember()))
+        && getAfter(blockedPath(uid(), otherMember())).data.uid == otherMember();
+
+      match /messages/{messageId} {
+        allow read: if canReadConversation(conversationId);
+        allow create: if canReadConversation(conversationId)
+          && request.resource.data.keys().hasOnly(['authorId', 'content', 'createdAt', 'updatedAt', 'replyToId', 'attachments'])
+          && request.resource.data.authorId == uid()
+          && request.resource.data.content is string
+          && request.resource.data.content.size() <= 4000
+          && (request.resource.data.content.size() >= 1 || request.resource.data.get('attachments', []).size() > 0)
+          && request.resource.data.createdAt == request.time
+          && (!('replyToId' in request.resource.data)
+            || exists(/databases/$(database)/documents/dmConversations/$(conversationId)/messages/$(request.resource.data.replyToId)))
+          && validInlineAttachments(request.resource.data.get('attachments', []))
+          && getAfter(conversationPath(conversationId)).data.lastSenderId == uid()
+          && getAfter(conversationPath(conversationId)).data.lastMessageAt == request.time;
+        allow update: if canReadConversation(conversationId)
+          && resource.data.authorId == uid()
+          && request.time < resource.data.createdAt + duration.value(15, 'm')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['content', 'updatedAt'])
+          && request.resource.data.content is string
+          && request.resource.data.content.size() >= 1
+          && request.resource.data.content.size() <= 4000
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if canReadConversation(conversationId) && resource.data.authorId == uid();
       }
     }
 

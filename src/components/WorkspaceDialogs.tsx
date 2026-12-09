@@ -22,6 +22,7 @@ import type {
   UserProfile,
 } from "../types/models";
 import { AvatarUpload } from "./ui/AvatarUpload";
+import { PublicIdCopy } from "./ui/PublicIdCopy";
 import { Button } from "./ui/Button";
 import { Field } from "./ui/Field";
 import { Input } from "./ui/Input";
@@ -565,6 +566,13 @@ export function ProfileDialog({
             value={avatarDataUrl}
             onUpload={uploadAvatar}
           />
+        </Field>
+        <Field
+          id="profile-public-id"
+          label="Seu ID público"
+          help="Compartilhe este código para que outras pessoas encontrem você."
+        >
+          <PublicIdCopy publicId={profile.publicId} />
         </Field>
         <Field id="profile-name" label="Nome de exibição" error={nameError}>
           <Input
