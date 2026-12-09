@@ -136,24 +136,23 @@ export function ServerDialog({
         onSubmit={(event) => void submit(event)}
         noValidate
       >
-        {server && (
-          <Field
+        <Field
+          id="server-icon"
+          label="Imagem da comunidade"
+          optional
+          help="Escolha uma imagem para representar sua comunidade."
+        >
+          <AvatarUpload
             id="server-icon"
-            label="Imagem da comunidade"
-            help="Escolha uma imagem para representar sua comunidade."
-          >
-            <AvatarUpload
-              id="server-icon"
-              name={name || server.name}
-              seed={server.id}
-              value={iconDataUrl}
-              shape="rounded"
-              size="md"
-              maxBytes={120 * 1024}
-              onUpload={uploadIcon}
-            />
-          </Field>
-        )}
+            name={name || server?.name || "Comunidade"}
+            seed={server?.id ?? "nova-comunidade"}
+            value={iconDataUrl}
+            shape="rounded"
+            size="md"
+            maxBytes={120 * 1024}
+            onUpload={uploadIcon}
+          />
+        </Field>
         <Field id="server-name" label="Nome" error={nameError}>
           <Input
             id="server-name"
