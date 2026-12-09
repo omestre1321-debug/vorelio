@@ -144,12 +144,40 @@ export function subscribeDirectConversations(
     orderBy("lastMessageAt", "desc"),
     limit(50),
   );
-  return onSnapshot(
-    source,
-    (snapshot) =>
-      next(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })) as DirectMessageConversation[]),
-    error,
+  const fallbackSource = query(
+    collection(db, "dmConversations"),
+    where("members", "array-contains", uid),
   );
+  let active = true;
+  let stopFallback: (() => void) | null = null;
+  const stopOrdered = onSnapshot(
+    source,
+    (snapshot) => {
+      if (!active) return;
+      next(snapshot.docs.map((item) => ({ id: item.id, ...item.data() })) as DirectMessageConversation[]);
+    },
+    (issue) => {
+      if (!active) return;
+      const code = "code" in issue ? String((issue as Error & { code?: unknown }).code ?? "") : "";
+      if (stopFallback || (!code.includes("failed-precondition") && !code.includes("permission-denied"))) {
+        error(issue);
+        return;
+      }
+      stopFallback = onSnapshot(fallbackSource, (snapshot) => {
+        if (!active) return;
+        const conversations = snapshot.docs.map((item) => ({ id: item.id, ...item.data() })) as DirectMessageConversation[];
+        conversations.sort((a, b) => (b.lastMessageAt?.toMillis?.() ?? 0) - (a.lastMessageAt?.toMillis?.() ?? 0));
+        next(conversations.slice(0, 50));
+      }, (fallbackIssue) => {
+        if (active) error(fallbackIssue);
+      });
+    },
+  );
+  return () => {
+    active = false;
+    stopOrdered();
+    stopFallback?.();
+  };
 }
 
 export function subscribeDirectConversation(
