@@ -57,6 +57,41 @@ function RemoteMedia({
   return <audio ref={audioRef} autoPlay playsInline muted={muted} />;
 }
 
+function ParticipantVideo({ stream, name }: { stream: MediaStream; name: string }) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    setReady(false);
+    const markReady = () => {
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
+        setReady(true);
+      }
+    };
+    video.addEventListener("loadeddata", markReady);
+    video.addEventListener("playing", markReady);
+    video.srcObject = stream;
+    void video.play().then(markReady).catch(() => undefined);
+    return () => {
+      video.removeEventListener("loadeddata", markReady);
+      video.removeEventListener("playing", markReady);
+      video.srcObject = null;
+    };
+  }, [stream]);
+  return (
+    <video
+      ref={videoRef}
+      className="voice-participant__video"
+      autoPlay
+      playsInline
+      muted
+      aria-label={`Vídeo de ${name}`}
+      style={{ opacity: ready ? 1 : 0 }}
+    />
+  );
+}
+
 function useActiveSpeakers(
   streams: Record<string, MediaStream>,
   audioContext: AudioContext | null,
@@ -93,9 +128,12 @@ function useActiveSpeakers(
     let frame = 0;
     let running = true;
     const samples = new Uint8Array(256);
+    const lastActiveAt = new Map<string, number>();
+    const releaseDelayMs = 550;
     const detect = () => {
       if (!running) return;
       const activeNow = new Set<string>();
+      const now = performance.now();
       for (const [uid, analyser] of analysers) {
         analyser.getByteTimeDomainData(samples);
         let energy = 0;
@@ -103,7 +141,10 @@ function useActiveSpeakers(
           const value = (sample - 128) / 128;
           energy += value * value;
         }
-        if (Math.sqrt(energy / samples.length) > 0.035) activeNow.add(uid);
+        if (Math.sqrt(energy / samples.length) > 0.035) lastActiveAt.set(uid, now);
+        const lastActive = lastActiveAt.get(uid);
+        if (lastActive !== undefined && now - lastActive < releaseDelayMs) activeNow.add(uid);
+        else lastActiveAt.delete(uid);
       }
       setActive((previous) => {
         if (
@@ -466,6 +507,10 @@ export function VoiceRoom({
 
   async function shareScreen() {
     if (!session || screenStream) return;
+    if (remoteScreenOwner) {
+      setError(`${remoteScreenOwnerName} está compartilhando a tela. Aguarde o fim para transmitir.`);
+      return;
+    }
     setError("");
     try {
       const stream = await session.startScreenShare();
@@ -761,28 +806,16 @@ export function VoiceRoom({
                         className={`voice-participant ${speaking ? "voice-participant--speaking" : ""} ${hasVideo ? "voice-participant--video" : ""}`}
                         key={`${participant.uid}:${participant.sessionId}`}
                       >
-                        {stream && hasVideo ? (
-                          <video
-                            className="voice-participant__video"
-                            autoPlay
-                            playsInline
-                            muted
-                            ref={(element) => {
-                              if (element) element.srcObject = stream;
-                            }}
-                            aria-label={`Vídeo de ${displayName}`}
-                          />
-                        ) : (
-                          <AvatarWithStatus
-                            path={member?.profile?.avatarDataUrl ?? (isSelf ? profile.avatarDataUrl : null)}
-                            name={displayName}
-                            seed={participant.uid}
-                            size="lg"
-                            presence={isSelf ? currentPresence : member?.presence}
-                            ringColor="var(--surface-1)"
-                            className={speaking ? "voice-participant__avatar--speaking" : ""}
-                          />
-                        )}
+                        <AvatarWithStatus
+                          path={member?.profile?.avatarDataUrl ?? (isSelf ? profile.avatarDataUrl : null)}
+                          name={displayName}
+                          seed={participant.uid}
+                          size="lg"
+                          presence={isSelf ? currentPresence : member?.presence}
+                          ringColor="var(--surface-1)"
+                          className={speaking ? "voice-participant__avatar--speaking" : ""}
+                        />
+                        {stream && hasVideo && <ParticipantVideo key={stream.id} stream={stream} name={displayName} />}
                         <div className="voice-participant__name">
                           <span>
                             {displayName}
@@ -933,7 +966,8 @@ export function VoiceRoom({
                 size="sm"
                 leading={<ScreenShare size={15} />}
                 onClick={() => void shareScreen()}
-                disabled={Boolean(screenStream)}
+                disabled={Boolean(screenStream || remoteScreenOwner)}
+                title={remoteScreenOwner ? `${remoteScreenOwnerName} está compartilhando a tela` : "Compartilhar tela"}
               >
                 Compartilhar tela
               </Button>

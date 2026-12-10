@@ -691,11 +691,15 @@ export async function joinVoiceRoom(
       track.stop();
     });
     const cameraTrack = camera?.getVideoTracks()[0] ?? null;
-    await Promise.all(
-      [...peers.values()].map((peer) =>
-        peer.videoSender.replaceTrack(cameraTrack),
-      ),
+    const replacements = await Promise.allSettled(
+      [...peers.values()].map((peer) => peer.videoSender.replaceTrack(cameraTrack)),
     );
+    replacements.forEach((result) => {
+      if (result.status === "rejected") {
+        rtcLog("screen share track restore failed", { message: result.reason instanceof Error ? result.reason.message : String(result.reason) });
+      }
+    });
+    // Always release the room's share marker, even if a peer connection has already closed.
     await updatePresence({ sharingScreen: false });
     callbacks.onLocalStream(buildPreview(microphone, camera, screen));
   }
@@ -745,6 +749,8 @@ export async function joinVoiceRoom(
       if (!navigator.mediaDevices?.getDisplayMedia)
         throw new Error("Este navegador não oferece compartilhamento de tela.");
       if (screen) return screen;
+      const otherSharer = latestParticipants.find((participant) => participant.uid !== user.uid && participant.sharingScreen);
+      if (otherSharer) throw new Error(`${otherSharer.displayName} ainda está compartilhando a tela. Aguarde o fim para transmitir.`);
       screen = await navigator.mediaDevices.getDisplayMedia({
         video: { frameRate: { ideal: 30, max: 60 } },
         audio: false,
